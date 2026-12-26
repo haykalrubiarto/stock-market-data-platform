@@ -5,17 +5,11 @@ import { StockPanel } from './StockPanel.tsx'
 import { Tip } from './Tip.tsx'
 import { createCity } from './city.ts'
 import type { City, Hit } from './city.ts'
-import { change } from './format.ts'
-import { marketMove, sessions } from './stocks.ts'
-import type { Day } from './stocks.ts'
+import { change, date } from './format.ts'
+import type { MarketDay } from './stocks.ts'
 
-const DAYS: { value: Day; label: string }[] = [
-  { value: 'up', label: 'Dec 24' },
-  { value: 'down', label: 'Simulated sell-off' },
-]
-
-export function App() {
-  const [day, setDay] = useState<Day>('up')
+export function App({ days }: { days: MarketDay[] }) {
+  const [day, setDay] = useState(days[0])
   const [visiting, setVisiting] = useState<number | null>(null)
   const [listOpen, setListOpen] = useState(false)
   const [hit, setHit] = useState<Hit | null>(null)
@@ -50,7 +44,7 @@ export function App() {
     listButton.current?.focus()
   }
 
-  function changeDay(next: Day) {
+  function changeDay(next: MarketDay) {
     setDay(next)
     city.current?.setDay(next)
   }
@@ -64,6 +58,7 @@ export function App() {
   useEffect(() => {
     const stop = new AbortController()
     createCity(canvas.current!, {
+      days,
       calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
       signal: stop.signal,
       onPick: rank => onPick(rank),
@@ -78,7 +73,7 @@ export function App() {
       stop.abort()
       city.current = null
     }
-  }, [])
+  }, [days])
 
   const onEscape = useEffectEvent(() => {
     if (listOpen) closeList()
@@ -101,10 +96,10 @@ export function App() {
         </p>
         <fieldset className="day">
           <legend className="sr-only">Market day</legend>
-          {DAYS.map(({ value, label }) => (
-            <label key={value}>
-              <input type="radio" name="day" value={value} checked={day === value} onChange={() => changeDay(value)} />
-              <span>{label} <b>{change(marketMove(sessions[value]))}</b></span>
+          {days.map(option => (
+            <label key={option.day}>
+              <input type="radio" name="day" value={option.day} checked={day === option} onChange={() => changeDay(option)} />
+              <span>{date(option.day)} <b>{change(option.change)}</b></span>
             </label>
           ))}
         </fieldset>
@@ -125,11 +120,10 @@ export function App() {
 
       {visiting !== null && <StockPanel day={day} rank={visiting} nameRef={stockName} onClose={() => visit(null)} />}
       <StockList day={day} open={listOpen} noCity={noCity} titleRef={listTitle} onClose={closeList} onVisit={visit} />
-      {hit && hit.rank !== visiting && <Tip stock={sessions[day][hit.rank]} x={hit.x} y={hit.y} />}
+      {hit && hit.rank !== visiting && <Tip stock={day.stocks[hit.rank]} x={hit.x} y={hit.y} />}
       <footer>
-        {day === 'up'
-          ? 'Simulated prices for Dec 24, 2026. None of these figures are real.'
-          : 'This sell-off is invented for the prototype. None of its figures are real.'}
+        {day.source === 'simulated' && <><b>Simulated prices.</b> The companies are real, but none of these figures are. </>}
+        Market close, {date(day.day, { year: 'numeric' })}.
       </footer>
     </>
   )

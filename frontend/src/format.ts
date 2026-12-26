@@ -2,6 +2,9 @@ const percent = new Intl.NumberFormat('en-US', { style: 'percent', minimumFracti
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
 export const money = (value: number) => dollars.format(value)
-export const change = (value: number) => percent.format(value / 100)
-export const cap = (billions: number) => billions >= 999.995 ? `$${(billions / 1000).toFixed(2)}T` : `$${billions.toFixed(1)}B`
-export const tone = (value: number) => value > 0 ? 'gain' : value < 0 ? 'loss' : ''
+export const change = (value: number | null) => value === null ? '–' : percent.format(value / 100)
+export const cap = (value: number) => value >= 999.95e9 ? `$${(value / 1e12).toFixed(2)}T` : `$${(value / 1e9).toFixed(1)}B`
+export const tone = (value: number | null) => !value ? '' : value > 0 ? 'gain' : 'loss'
+// The API's days have no time zone. Without UTC, American browsers would show the day before.
+export const date = (day: string, options: Intl.DateTimeFormatOptions = {}) =>
+  new Date(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC', ...options })

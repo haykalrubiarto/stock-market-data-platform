@@ -45,6 +45,12 @@ def test_days_without_trading_give_the_day_before(api, asked, given):
     assert api.get("/api/city", params={"day": asked}).json()["day"] == given
 
 
+def test_the_page_can_show_a_storm(api):
+    """frontend/src/api.ts asks for this day by name. The sky is a full storm from -2.5%."""
+    city = api.get("/api/city", params={"day": "2026-12-15"}).json()
+    assert city["day"] == "2026-12-15" and city["change"] < -2.5
+
+
 def test_the_first_day_has_no_change(api):
     city = api.get("/api/city", params={"day": "2025-12-01"}).json()
     assert city["change"] is None and city["stocks"][0]["change"] is None

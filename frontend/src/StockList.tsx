@@ -1,11 +1,10 @@
 import type { Ref } from 'react'
 import { CloseButton } from './CloseButton.tsx'
 import { cap, change, money, tone } from './format.ts'
-import { sessions } from './stocks.ts'
-import type { Day } from './stocks.ts'
+import type { MarketDay } from './stocks.ts'
 
 interface Props {
-  day: Day
+  day: MarketDay
   open: boolean
   noCity: boolean
   titleRef: Ref<HTMLHeadingElement>
@@ -14,11 +13,12 @@ interface Props {
 }
 
 export function StockList({ day, open, noCity, titleRef, onClose, onVisit }: Props) {
-  const stocks = sessions[day]
+  const { stocks, source } = day
   return (
     <aside id="list" className="panel" aria-labelledby="list-title" hidden={!open}>
       <CloseButton label="Close the list" onClick={onClose} />
       <h2 id="list-title" tabIndex={-1} ref={titleRef}>All 50 stocks</h2>
+      {source === 'simulated' && <p className="simulated">Simulated figures, not real prices.</p>}
       {noCity && <p id="no-webgl">Your browser can’t draw the 3D city, so here is everything in it.</p>}
       <table>
         <thead>

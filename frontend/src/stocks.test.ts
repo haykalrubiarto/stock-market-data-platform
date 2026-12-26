@@ -1,12 +1,10 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sessions, marketMove, litShare, layouts, fitDistance } from './stocks.ts'
+import { test } from 'vitest'
+import { clearness, litShare, layouts, fitDistance } from './stocks.ts'
 import type { Layout } from './stocks.ts'
 import { ROADS } from './town.ts'
 
-test('50 distinct stocks, largest first, one plot each', () => {
-  assert.equal(new Set(sessions.up.map(s => s.symbol)).size, 50)
-  sessions.up.forEach((s, i, all) => assert.ok(!i || all[i - 1].cap >= s.cap, s.symbol))
+test('one plot for each of the 50 stocks', () => {
   for (const plots of Object.values(layouts)) assert.equal(plots.filter(Boolean).length, 50)
 })
 
@@ -17,19 +15,16 @@ test('buildings never overlap', () => {
   }))
 })
 
-test('the up day is up, the sell-off is down and stays consistent', () => {
-  assert.ok(marketMove(sessions.up) > 0)
-  assert.ok(marketMove(sessions.down) < -2)
-  sessions.down.forEach((s, i) => {
-    const up = sessions.up[i]
-    assert.ok(Math.abs(s.price / up.price - s.cap / up.cap) < 1e-9)
-  })
+test('the sky clears and storms with the market', () => {
+  assert.equal(clearness(0.24), 1)
+  assert.equal(clearness(null), 1)
+  assert.equal(clearness(-1.25), 0.5)
+  assert.equal(clearness(-2.79), 0)
 })
 
 test('lit windows stay between dim and full', () => {
-  for (const s of [...sessions.up, ...sessions.down]) {
-    assert.ok(litShare(s.volume) >= 0.06 && litShare(s.volume) <= 0.9)
-  }
+  for (const shares of [0, 0.5e6, 20e6, 400e6, 5e9]) assert.ok(litShare(shares) >= 0.06 && litShare(shares) <= 0.9 + 1e-9)
+  assert.ok(litShare(100e6) > litShare(10e6))
 })
 
 test('every building fits inside the opening view at any window shape', () => {

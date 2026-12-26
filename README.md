@@ -5,7 +5,7 @@ The stock market as a 3D city: a building's height is the company's market cap, 
 - `frontend/`: React, TypeScript, Vite and Three.js
 - `backend/`: FastAPI and PostgreSQL, with a year of simulated daily prices
 
-The page still uses its own sample data. It doesn't call the API yet.
+The city, prices and weather all come from the API. The prices are simulated: the companies are real, but none of the figures are.
 
 ## Run everything in Docker
 
@@ -19,7 +19,7 @@ The page in Docker is a copy made when the image was built, so changes to `front
 
 ## Work on the frontend
 
-Run the database and API in Docker, and the Vite dev server on your own machine. You need Node 22.18 or newer.
+Run the database and API in Docker, and the Vite dev server on your own machine. You need Node 22.13 or newer.
 
 1. If the page is already running in Docker, stop it, because both use port 5173:
 
@@ -42,6 +42,8 @@ Run the database and API in Docker, and the Vite dev server on your own machine.
    ```
 
 Open http://localhost:5173. Saved changes appear in the browser straight away, without a rebuild.
+
+The dev server passes `/api` requests on to http://localhost:8000. Set `API_URL` to use an API somewhere else.
 
 ## Checks
 

@@ -9,7 +9,6 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    // Node runs the tests straight from the .ts files, which needs these three.
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,

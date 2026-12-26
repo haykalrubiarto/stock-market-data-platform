@@ -5,8 +5,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { UNITS_PER_BILLION, fitDistance, layouts, litShare, sessions } from './stocks.ts'
-import type { Day, Layout, Stock } from './stocks.ts'
+import { clearness, fitDistance, layouts, litShare } from './stocks.ts'
+import type { Layout, MarketDay, Stock } from './stocks.ts'
 import { GROUND, createTown, random } from './town.ts'
 
 const { damp, lerp, clamp, smoothstep, degToRad } = THREE.MathUtils
@@ -207,9 +207,8 @@ function textTexture(
   return texture
 }
 
-function building(stock: Stock, rank: number) {
+function building(stock: Stock, rank: number, height: number) {
   const { width } = layouts.wide[rank]
-  const height = stock.cap * UNITS_PER_BILLION
   const shape = shapes[rank < 12 ? TOP_SHAPES[rank] : [0, 2, 3, 4][rank % 4]]
   const { material, uniforms } = facade(rank)
   const mesh = new THREE.Mesh(mergeGeometries(shape(height, width / 2).map(loft)), material)
@@ -290,17 +289,18 @@ function rainfall() {
 
 export interface Hit { rank: number; x: number; y: number }
 export interface City {
-  setDay: (day: Day) => void
+  setDay: (day: MarketDay) => void
   visit: (rank: number | null) => void
 }
 interface Options {
+  days: MarketDay[] // each lists the same stocks in the same order
   calm: boolean
   onHover: (hit: Hit | null) => void
   onPick: (rank: number | null) => void
   signal: AbortSignal // aborting takes the city down again
 }
 
-export async function createCity(canvas: HTMLCanvasElement, { onHover, onPick, calm, signal }: Options): Promise<City> {
+export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onPick, calm, signal }: Options): Promise<City> {
   await document.fonts.load(`800 expanded 100px ${FONT}`)
   signal.throwIfAborted()
   // Throws when WebGL is unavailable; the page then falls back to the list.
@@ -351,7 +351,9 @@ export async function createCity(canvas: HTMLCanvasElement, { onHover, onPick, c
   )
   scene.add(headline)
 
-  const buildings = sessions.up.map(building)
+  // Strictly linear, so heights compare honestly. The tallest building of any day is 50 units.
+  const unit = 50 / Math.max(...days.flatMap(({ stocks }) => stocks.map(stock => stock.cap)))
+  const buildings = days[0].stocks.map((stock, rank) => building(stock, rank, stock.cap * unit))
   scene.add(...buildings.map(({ group }) => group))
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
@@ -360,7 +362,7 @@ export async function createCity(canvas: HTMLCanvasElement, { onHover, onPick, c
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
 
-  let day: Day = 'up', mood = 1, visiting: number | null = null, hovered: number | null = null
+  let day = days[0], mood = clearness(day.change), visiting: number | null = null, hovered: number | null = null
   let yaw = 0, wantedYaw = 0, distance = 0, spread = 0, layout: Layout | undefined
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), wantedEye = new THREE.Vector3(), wantedLook = new THREE.Vector3()
   const offset = new THREE.Vector2(), wantedOffset = new THREE.Vector2()
@@ -495,7 +497,7 @@ export async function createCity(canvas: HTMLCanvasElement, { onHover, onPick, c
     last = now
     frame++
 
-    const wantedMood = day === 'up' ? 1 : 0
+    const wantedMood = clearness(day.change)
     if (mood !== wantedMood) {
       mood = damp(mood, wantedMood, 1.9, dt)
       if (Math.abs(mood - wantedMood) < 0.004) mood = wantedMood
@@ -511,10 +513,10 @@ export async function createCity(canvas: HTMLCanvasElement, { onHover, onPick, c
     skyUniforms.flash.value = calm ? 0 : (1 - mood) * smoothstep(sinceFlash, 0, 0.12) * Math.exp(-sinceFlash * 5)
 
     buildings.forEach(({ group: { position, scale }, height, uniforms }, rank) => {
-      const stock = sessions[day][rank]
+      const stock = day.stocks[rank]
       const rise = calm ? 1 : 1 - 2 ** (-10 * clamp((time - 0.2 - (50 - rank) * 0.018) / 2.2, 0, 1))
       position.y = GROUND - (1 - rise) * (height + 5)
-      scale.y = damp(scale.y, stock.cap / sessions.up[rank].cap, 3, dt)
+      scale.y = damp(scale.y, stock.cap / days[0].stocks[rank].cap, 3, dt)
       uniforms.lit.value = damp(uniforms.lit.value, litShare(stock.volume), 2.5, dt)
       uniforms.glow.value = lerp(0.95, 0.62, mood)
       uniforms.hover.value = damp(uniforms.hover.value, rank === hovered ? 1 : 0, 12, dt)
