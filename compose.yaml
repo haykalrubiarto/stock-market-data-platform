@@ -1,0 +1,34 @@
+# Run everything:   docker compose up --build
+# Real prices:      put PRICE_SOURCE=alphavantage and ALPHA_VANTAGE_KEY=... in a file named .env,
+#                   empty the database with "docker compose down -v", then start again.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: tickertown
+      POSTGRES_PASSWORD: tickertown
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["prices:/var/lib/postgresql"]
+    healthcheck:
+      # -h: the first start runs a temporary server without network access, which is not ready yet.
+      test: pg_isready -h 127.0.0.1 -U tickertown
+      interval: 2s
+      retries: 30
+
+  api:
+    build: backend
+    environment:
+      DATABASE_URL: postgresql://tickertown:tickertown@db:5432/tickertown
+      PRICE_SOURCE: ${PRICE_SOURCE:-simulated}
+      ALPHA_VANTAGE_KEY: ${ALPHA_VANTAGE_KEY:-}
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: frontend
+    ports: ["127.0.0.1:5173:5173"]
+    depends_on: [api]
+
+volumes:
+  prices:
