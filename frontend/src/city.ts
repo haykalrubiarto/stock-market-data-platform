@@ -5,12 +5,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { UNITS_PER_BILLION, fitDistance, layouts, litShare, sessions } from './stocks.js'
-import { GROUND, createTown, random } from './town.js'
+import { UNITS_PER_BILLION, fitDistance, layouts, litShare, sessions } from './stocks.ts'
+import type { Day, Layout, Stock } from './stocks.ts'
+import { GROUND, createTown, random } from './town.ts'
 
 const { damp, lerp, clamp, smoothstep, degToRad } = THREE.MathUtils
 
-const color = hex => new THREE.Color(hex)
+const color = (hex: string) => new THREE.Color(hex)
 const MOODS = {
   zenith: [color('#141a22'), color('#123a63')],
   middle: [color('#38444c'), color('#4b9bb0')],
@@ -18,7 +19,7 @@ const MOODS = {
   ridge: [color('#46525a'), color('#8a98a0')],
   water: [color('#0b1418'), color('#0c3348')],
   key: [color('#9fb4bd'), color('#ffd9b0')],
-}
+} satisfies Record<string, [storm: THREE.Color, clear: THREE.Color]>
 
 /* ---------- sky ---------- */
 
@@ -78,14 +79,23 @@ const skyMaterial = new THREE.ShaderMaterial({
 /* ---------- buildings ---------- */
 
 // Footprint radius at an angle: 2 is a circle, higher numbers approach a square.
-const outline = (angle, power) =>
+const outline = (angle: number, power: number) =>
   (Math.abs(Math.cos(angle)) ** power + Math.abs(Math.sin(angle)) ** power) ** (-1 / power)
 
+interface Section {
+  from: number
+  to: number
+  power: number
+  depth?: number
+  radius: (t: number) => number
+  twist?: (t: number) => number
+}
+
 const SIDES = 72
-function loft({ from, to, power, depth = 1, radius, twist = () => 0 }) {
+function loft({ from, to, power, depth = 1, radius, twist = () => 0 }: Section) {
   const levels = Math.max(2, Math.ceil((to - from) / 1.2))
-  const positions = [], uvs = [], index = []
-  const ring = t => Array.from({ length: SIDES + 1 }, (_, i) => {
+  const positions: number[] = [], uvs: number[] = [], index: number[] = []
+  const ring = (t: number) => Array.from({ length: SIDES + 1 }, (_, i) => {
     const angle = -Math.PI / 2 + (i / SIDES) * Math.PI * 2
     const r = outline(angle, power) * radius(t)
     const x = Math.cos(angle) * r, z = Math.sin(angle) * r * depth
@@ -124,7 +134,7 @@ function loft({ from, to, power, depth = 1, radius, twist = () => 0 }) {
   return geometry
 }
 
-const shapes = [
+const shapes: ((h: number, r: number) => Section[])[] = [
   // Domed drum
   (h, r) => [{ from: 0, to: h, power: 2, radius: t => r * Math.sqrt(1 - 0.82 * Math.max(0, (t - 0.45) / 0.55) ** 2.4) }],
   // Twisting tower
@@ -140,10 +150,9 @@ const shapes = [
 const TOP_SHAPES = [1, 0, 2, 3, 4, 1, 3, 2, 0, 4, 2, 3]
 const FACADES = ['#d9d0c2', '#a9b3b6', '#c9a98c', '#8d9ca5', '#b98f78']
 
-function facade(rank) {
+function facade(rank: number) {
   const uniforms = { lit: { value: 0 }, glow: { value: 1 }, hover: { value: 0 }, seed: { value: rank * 3.7 } }
   const material = new THREE.MeshStandardMaterial({ color: FACADES[(rank * 3) % 5], roughness: 0.75 })
-  material.userData = uniforms
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
@@ -173,13 +182,16 @@ function facade(rank) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += glass * lamp * glow * vec3(1., .58, .24) + hover * (slab * .5 + .12) * vec3(1., .72, .42);`)
   }
-  return material
+  return { material, uniforms }
 }
 
 const FONT = "'Archivo Variable', sans-serif"
-function textTexture(lines, { size, weight, width, height, plate }) {
+function textTexture(
+  lines: string[],
+  { size, weight, width, height, plate }: { size: number; weight: number; width: number; height: number; plate?: string },
+) {
   const canvas = Object.assign(document.createElement('canvas'), { width, height })
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d')!
   ctx.font = `${weight} expanded ${size}px ${FONT}`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -195,11 +207,12 @@ function textTexture(lines, { size, weight, width, height, plate }) {
   return texture
 }
 
-function building(stock, rank) {
+function building(stock: Stock, rank: number) {
   const { width } = layouts.wide[rank]
   const height = stock.cap * UNITS_PER_BILLION
   const shape = shapes[rank < 12 ? TOP_SHAPES[rank] : [0, 2, 3, 4][rank % 4]]
-  const mesh = new THREE.Mesh(mergeGeometries(shape(height, width / 2).map(loft)), facade(rank))
+  const { material, uniforms } = facade(rank)
+  const mesh = new THREE.Mesh(mergeGeometries(shape(height, width / 2).map(loft)), material)
   mesh.castShadow = mesh.receiveShadow = true
 
   const signWidth = rank < 12 ? 6.4 : 4.2
@@ -215,8 +228,8 @@ function building(stock, rank) {
 
   const group = new THREE.Group()
   group.add(mesh, sign)
-  group.userData = { rank, height, mesh, sign }
-  return group
+  group.userData.rank = rank
+  return { group, height, uniforms }
 }
 
 /* ---------- surroundings ---------- */
@@ -248,7 +261,7 @@ function rippleTexture() {
   return texture
 }
 
-function ridge(z, height, phase) {
+function ridge(z: number, height: number, phase: number) {
   const shape = new THREE.Shape().moveTo(-1800, -20)
   for (let x = -1800; x <= 1800; x += 12) {
     shape.lineTo(x, height * (0.55 + 0.3 * Math.sin(x * 0.009 + phase) + 0.15 * Math.sin(x * 0.031 + phase * 2) + 0.05 * Math.sin(x * 0.11)))
@@ -258,8 +271,9 @@ function ridge(z, height, phase) {
   return mesh
 }
 
+const FALL = 110
 function rainfall() {
-  const FALL = 110, points = []
+  const points: number[] = []
   for (let i = 0; i < 1400; i++) {
     const x = (random() - 0.5) * 220, y = random() * FALL, z = (random() - 0.6) * 150 + 30
     for (const lift of [0, FALL]) points.push(x, y + lift, z, x + 0.25, y + lift + 2.6, z)
@@ -269,23 +283,35 @@ function rainfall() {
     new THREE.LineBasicMaterial({ color: '#c4d6de', transparent: true, depthWrite: false }),
   )
   mesh.frustumCulled = false
-  mesh.userData.fall = FALL
   return mesh
 }
 
 /* ---------- the city ---------- */
 
-export async function createCity(canvas, { onHover, onPick, calm }) {
+export interface Hit { rank: number; x: number; y: number }
+export interface City {
+  setDay: (day: Day) => void
+  visit: (rank: number | null) => void
+}
+interface Options {
+  calm: boolean
+  onHover: (hit: Hit | null) => void
+  onPick: (rank: number | null) => void
+  signal: AbortSignal // aborting takes the city down again
+}
+
+export async function createCity(canvas: HTMLCanvasElement, { onHover, onPick, calm, signal }: Options): Promise<City> {
+  await document.fonts.load(`800 expanded 100px ${FONT}`)
+  signal.throwIfAborted()
   // Throws when WebGL is unavailable; the page then falls back to the list.
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
-  await document.fonts.load(`800 expanded 100px ${FONT}`)
 
   const scene = new THREE.Scene()
-  scene.fog = new THREE.Fog('#fff', 150, 700)
+  const fog = scene.fog = new THREE.Fog('#fff', 150, 700)
   const camera = new THREE.PerspectiveCamera(38, 1, 1, 2500)
 
   const dome = new THREE.SphereGeometry(1400, 48, 32)
@@ -295,7 +321,7 @@ export async function createCity(canvas, { onHover, onPick, calm }) {
   scene.add(sky)
   const reflectedSky = new THREE.Scene().add(new THREE.Mesh(dome, skyMaterial))
   const pmrem = new THREE.PMREMGenerator(renderer)
-  let environment
+  let environment: THREE.WebGLRenderTarget | undefined
 
   const key = new THREE.DirectionalLight('#fff', 3)
   key.castShadow = true
@@ -326,7 +352,7 @@ export async function createCity(canvas, { onHover, onPick, calm }) {
   scene.add(headline)
 
   const buildings = sessions.up.map(building)
-  scene.add(...buildings)
+  scene.add(...buildings.map(({ group }) => group))
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.24, 0.6, 1)
@@ -334,12 +360,12 @@ export async function createCity(canvas, { onHover, onPick, calm }) {
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
 
-  let day = 'up', mood = 1, visiting = null, hovered = null
-  let yaw = 0, wantedYaw = 0, distance, spread, layout
+  let day: Day = 'up', mood = 1, visiting: number | null = null, hovered: number | null = null
+  let yaw = 0, wantedYaw = 0, distance = 0, spread = 0, layout: Layout | undefined
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), wantedEye = new THREE.Vector3(), wantedLook = new THREE.Vector3()
   const offset = new THREE.Vector2(), wantedOffset = new THREE.Vector2()
 
-  function aim(time) {
+  function aim(time: number) {
     const angle = yaw + (calm ? 0 : Math.sin(time * 0.12) * 0.025)
     if (visiting === null) {
       // High enough to see into the streets; higher still over the phone layout's many short ones.
@@ -349,7 +375,7 @@ export async function createCity(canvas, { onHover, onPick, calm }) {
       wantedOffset.set(0, 0)
       return
     }
-    const { position, userData: { height } } = buildings[visiting]
+    const { group: { position }, height } = buildings[visiting]
     const away = Math.max(15 + height * 1.75, 6.5 / spread)
     wantedLook.set(position.x, GROUND + height * 0.52, position.z)
     wantedEye.set(position.x + Math.sin(angle - 0.3) * away, wantedLook.y + 5 + height * 0.08, position.z + Math.cos(angle - 0.3) * away)
@@ -358,16 +384,16 @@ export async function createCity(canvas, { onHover, onPick, calm }) {
     else wantedOffset.set(0, innerHeight * 0.14)
   }
 
-  function arrange(next) {
+  function arrange(next: Layout) {
     layout = next
-    const plots = layouts[layout]
-    buildings.forEach(({ position }, rank) => { position.x = plots[rank].x; position.z = plots[rank].z })
+    const plots = layouts[next]
+    buildings.forEach(({ group: { position } }, rank) => { position.x = plots[rank].x; position.z = plots[rank].z })
     const back = Math.min(...plots.map(plot => plot.z)) - 13, front = 25
     const middle = (front + back) / 2
     key.target.position.set(0, 0, middle)
     key.position.set(85, 62, middle + 72)
     headline.position.z = back - 17
-    town.arrange(layout, plots, back, front)
+    town.arrange(next, plots, back, front)
     renderer.shadowMap.needsUpdate = true
   }
 
@@ -386,57 +412,61 @@ export async function createCity(canvas, { onHover, onPick, calm }) {
     // Phones see only the lowest strip of sky, so pull the darker blue down behind the headline.
     skyUniforms.squeeze.value = layout === 'wide' ? 1 : 2.4
     spread = Math.tan(degToRad(camera.fov / 2)) * camera.aspect
-    distance = Math.max(114, fitDistance(layouts[layout], spread))
-    scene.fog.near = distance + 50
-    scene.fog.far = distance + 630
+    distance = Math.max(114, fitDistance(layouts[wanted], spread))
+    fog.near = distance + 50
+    fog.far = distance + 630
     const width = Math.min(128, 2 * (distance - headline.position.z) * spread * 0.9)
     const height = width * (860 / 4096)
     headline.scale.set(width, height * 4, 1)
     headline.position.y = (layout === 'wide' ? 48.4 : 49.4) + height / 2
   }
-  addEventListener('resize', resize)
+  addEventListener('resize', resize, { signal })
   resize()
 
   /* ---------- pointer ---------- */
 
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2()
-  const buildingAt = event => {
+  const buildingAt = (event: PointerEvent): number | null => {
     raycaster.setFromCamera(pointer.set(event.clientX / innerWidth * 2 - 1, 1 - event.clientY / innerHeight * 2), camera)
-    return raycaster.intersectObjects(buildings)[0]?.object.parent.userData.rank ?? null
+    return raycaster.intersectObjects(buildings.map(({ group }) => group))[0]?.object.parent?.userData.rank ?? null
   }
-  const hover = (rank, event) => {
-    hovered = rank
-    canvas.classList.toggle('over', rank !== null)
-    onHover(rank, event)
+  const hover = (hit: Hit | null) => {
+    hovered = hit && hit.rank
+    canvas.classList.toggle('over', hit !== null)
+    onHover(hit)
   }
-  let press = null
+  let press: { x: number; y: number; yaw: number; moved: boolean } | null = null
   canvas.addEventListener('pointerdown', event => {
     press = { x: event.clientX, y: event.clientY, yaw: wantedYaw, moved: false }
     canvas.setPointerCapture(event.pointerId)
-  })
+  }, { signal })
   canvas.addEventListener('pointermove', event => {
-    if (!press) return event.pointerType === 'mouse' && hover(buildingAt(event), event)
+    if (!press) {
+      if (event.pointerType !== 'mouse') return
+      const rank = buildingAt(event)
+      return hover(rank === null ? null : { rank, x: event.clientX, y: event.clientY })
+    }
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6) press.moved = true
     if (!press.moved) return
     hover(null)
     canvas.classList.add('dragging')
     wantedYaw = clamp(press.yaw - (event.clientX - press.x) / innerWidth * 1.6, -0.55, 0.55)
-  })
+  }, { signal })
   const release = () => { press = null; canvas.classList.remove('dragging') }
   canvas.addEventListener('pointerup', event => {
     if (press && !press.moved) onPick(buildingAt(event))
     release()
-  })
-  canvas.addEventListener('pointercancel', release)
-  canvas.addEventListener('pointerleave', () => hover(null))
+  }, { signal })
+  canvas.addEventListener('pointercancel', release, { signal })
+  canvas.addEventListener('pointerleave', () => hover(null), { signal })
 
   /* ---------- every frame ---------- */
 
   function paintMood() {
-    for (const name of ['zenith', 'middle', 'horizon']) skyUniforms[name].value.lerpColors(...MOODS[name], mood)
+    for (const name of ['zenith', 'middle', 'horizon'] as const) skyUniforms[name].value.lerpColors(...MOODS[name], mood)
     skyUniforms.mood.value = mood
-    scene.fog.color.copy(skyUniforms.horizon.value)
-    ridges.forEach((mesh, i) => mesh.material.color.lerpColors(...MOODS.ridge, mood).lerp(scene.fog.color, i ? 0.1 : 0.5))
+    fog.color.copy(skyUniforms.horizon.value)
+    ridges.forEach((mesh, i) => mesh.material.color.lerpColors(...MOODS.ridge, mood).lerp(fog.color, i ? 0.1 : 0.5))
     water.material.uniforms.waterColor.value.lerpColors(...MOODS.water, mood)
     water.material.uniforms.sunColor.value.set('#ffb070').multiplyScalar(mood)
     water.material.uniforms.distortionScale.value = lerp(4.5, 1.8, mood)
@@ -475,16 +505,16 @@ export async function createCity(canvas, { onHover, onPick, calm }) {
     skyUniforms.time.value = time
     water.material.uniforms.time.value = time * 0.55
     town.update(time, mood)
-    rain.position.y = -((time * 95) % rain.userData.fall)
+    rain.position.y = -((time * 95) % FALL)
     // One soft flash every nine seconds, well under the flicker rate that can trigger seizures.
     const sinceFlash = (time + 6) % 9
     skyUniforms.flash.value = calm ? 0 : (1 - mood) * smoothstep(sinceFlash, 0, 0.12) * Math.exp(-sinceFlash * 5)
 
-    buildings.forEach(({ position, userData: { rank, height, mesh } }) => {
-      const stock = sessions[day][rank], uniforms = mesh.material.userData
+    buildings.forEach(({ group: { position, scale }, height, uniforms }, rank) => {
+      const stock = sessions[day][rank]
       const rise = calm ? 1 : 1 - 2 ** (-10 * clamp((time - 0.2 - (50 - rank) * 0.018) / 2.2, 0, 1))
       position.y = GROUND - (1 - rise) * (height + 5)
-      mesh.parent.scale.y = damp(mesh.parent.scale.y, stock.cap / sessions.up[rank].cap, 3, dt)
+      scale.y = damp(scale.y, stock.cap / sessions.up[rank].cap, 3, dt)
       uniforms.lit.value = damp(uniforms.lit.value, litShare(stock.volume), 2.5, dt)
       uniforms.glow.value = lerp(0.95, 0.62, mood)
       uniforms.hover.value = damp(uniforms.hover.value, rank === hovered ? 1 : 0, 12, dt)
@@ -502,6 +532,13 @@ export async function createCity(canvas, { onHover, onPick, calm }) {
     camera.lookAt(look)
     camera.setViewOffset(innerWidth, innerHeight, offset.x, offset.y, innerWidth, innerHeight)
     composer.render(dt)
+  })
+
+  signal.addEventListener('abort', () => {
+    renderer.setAnimationLoop(null)
+    composer.dispose()
+    renderer.resetState()
+    renderer.dispose()
   })
 
   return {

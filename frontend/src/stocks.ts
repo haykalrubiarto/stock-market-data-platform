@@ -1,6 +1,18 @@
+export type Day = 'up' | 'down'
+export type Layout = 'wide' | 'narrow'
+export interface Stock {
+  symbol: string
+  name: string
+  cap: number // $ billions
+  price: number
+  change: number // percent
+  volume: number // millions of shares
+}
+export interface Plot { x: number; z: number; width: number }
+
 // Simulated figures, the same as the database loader makes for Dec 24, 2026. The "down" column is an invented sell-off.
 // [symbol, name, market cap $B, price $, change %, volume in millions, invented sell-off change %]
-const rows = [
+const rows: [string, string, number, number, number, number, number][] = [
   ['GOOGL', 'Alphabet', 7665.89, 755.14, -0.66, 143.9, -3.8],
   ['AAPL', 'Apple', 7165.97, 667.03, 2.7, 89.6, -3.1],
   ['NVDA', 'NVIDIA', 2991.92, 170.19, -0.83, 98.8, -6.9],
@@ -56,26 +68,26 @@ const rows = [
 // Heavy selling roughly triples a holiday half-day's volume.
 const SELLOFF_VOLUME = 3
 
-export const sessions = Object.fromEntries(['up', 'down'].map(day => [day,
-  rows.map(([symbol, name, cap, price, change, volume, drop]) => day === 'up'
-    ? { symbol, name, cap, price, change, volume }
-    : { symbol, name, cap: cap * (1 + drop / 100), price: price * (1 + drop / 100), change: drop, volume: volume * SELLOFF_VOLUME }),
-]))
+export const sessions: Record<Day, Stock[]> = {
+  up: rows.map(([symbol, name, cap, price, change, volume]) => ({ symbol, name, cap, price, change, volume })),
+  down: rows.map(([symbol, name, cap, price, , volume, drop]) => (
+    { symbol, name, cap: cap * (1 + drop / 100), price: price * (1 + drop / 100), change: drop, volume: volume * SELLOFF_VOLUME })),
+}
 
 // Cap-weighted average move, the way a large-cap index would report it.
-export const marketMove = stocks =>
+export const marketMove = (stocks: Stock[]) =>
   stocks.reduce((sum, s) => sum + s.cap * s.change, 0) / stocks.reduce((sum, s) => sum + s.cap, 0)
 
 // World units per $B: strictly linear, so heights compare honestly.
 export const UNITS_PER_BILLION = 50 / 7665.89
 
 // Share of windows lit: log scale from 0.5M to 400M shares.
-export const litShare = volume =>
+export const litShare = (volume: number) =>
   0.06 + 0.84 * Math.min(1, Math.max(0, Math.log(volume / 0.5) / Math.log(400 / 0.5)))
 
 // Each row lists stock ranks from left to right; tallest at the back, so nothing hides.
-const layOut = rows => {
-  const plots = []
+const layOut = (rows: { z: number; pitch: number; ranks: number[]; shift?: number }[]) => {
+  const plots: Plot[] = []
   for (const { z, pitch, ranks, shift = 0 } of rows)
     ranks.forEach((rank, i) => {
       plots[rank] = { x: (i - (ranks.length - 1) / 2) * pitch + shift, z, width: rank < 12 ? 8.6 : rank < 24 ? 7.4 : 6.6 }
@@ -83,7 +95,7 @@ const layOut = rows => {
   return plots
 }
 
-export const layouts = {
+export const layouts: Record<Layout, Plot[]> = {
   // 12 and 13 to a street, spaced to look equal from the camera, so each building shows between the two in front.
   wide: layOut([
     { z: -32, pitch: 11, ranks: [11, 8, 4, 1, 6, 9, 7, 5, 0, 3, 2, 10] },
@@ -102,5 +114,5 @@ export const layouts = {
 
 // How far in front of z = 0 the camera must stand to see both sides of every building.
 // spread: half the visible width per unit of distance.
-export const fitDistance = (plots, spread) =>
+export const fitDistance = (plots: Plot[], spread: number) =>
   Math.max(...plots.map(({ x, z, width }) => z + width / 2 + (Math.abs(x) + width / 2 + 2.5) / spread))

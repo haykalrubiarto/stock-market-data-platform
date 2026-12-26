@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sessions, marketMove, litShare, layouts, fitDistance } from './stocks.js'
-import { ROADS } from './town.js'
+import { sessions, marketMove, litShare, layouts, fitDistance } from './stocks.ts'
+import type { Layout } from './stocks.ts'
+import { ROADS } from './town.ts'
 
 test('50 distinct stocks, largest first, one plot each', () => {
   assert.equal(new Set(sessions.up.map(s => s.symbol)).size, 50)
@@ -39,8 +40,8 @@ test('every building fits inside the opening view at any window shape', () => {
 })
 
 test('no road runs through a building', () => {
-  for (const [name, plots] of Object.entries(layouts)) for (const { axis, at, width, from = -Infinity, to = Infinity } of ROADS[name]) {
-    for (const { x, z, width: size } of plots) {
+  for (const name of Object.keys(layouts) as Layout[]) for (const { axis, at, width, from = -Infinity, to = Infinity } of ROADS[name]) {
+    for (const { x, z, width: size } of layouts[name]) {
       const [along, across] = axis === 'x' ? [x, z] : [z, x]
       const passes = along + size / 2 > from && along - size / 2 < to
       assert.ok(!passes || Math.abs(across - at) > (width + size) / 2, `${name} road at ${at}`)

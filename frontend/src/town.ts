@@ -1,6 +1,7 @@
 // Everything around the buildings: land, roads, traffic, lamps, trees, boats and a plane.
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Layout, Plot } from './stocks.ts'
 
 export const GROUND = 1.2
 const EDGE = 130
@@ -14,10 +15,11 @@ export const random = () => {
   seed = (seed * 16807) % 2147483647
   return seed / 2147483647
 }
-const between = (low, high) => low + random() * (high - low)
+const between = (low: number, high: number) => low + random() * (high - low)
 
 // x roads run left to right at a given z; z roads run front to back at a given x.
-export const ROADS = {
+interface Road { axis: 'x' | 'z'; at: number; width: number; gap: number; from?: number; to?: number }
+export const ROADS: Record<Layout, Road[]> = {
   wide: [
     { axis: 'x', at: 17.6, width: 3.2, gap: 11 },
     { axis: 'x', at: 3.5, width: 2.4, gap: 15 },
@@ -39,14 +41,17 @@ export const ROADS = {
 /* ---------- models ---------- */
 
 // A part with one flat colour, ready to merge with others.
-function part(geometry, hex, x = 0, y = 0, z = 0) {
+function part(geometry: THREE.BufferGeometry, hex: string, x = 0, y = 0, z = 0) {
   geometry.deleteAttribute('uv')
   geometry.translate(x, y, z)
   const { r, g, b } = new THREE.Color(hex), count = geometry.attributes.position.count
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [r, g, b]).flat(), 3))
   return geometry
 }
-const box = (w, h, d, ...rest) => part(new THREE.BoxGeometry(w, h, d), ...rest)
+const box = (w: number, h: number, d: number, hex: string, x?: number, y?: number, z?: number) => part(new THREE.BoxGeometry(w, h, d), hex, x, y, z)
+
+type Point = [number, number]
+const outline = (points: Point[]) => new THREE.Shape(points.map(p => new THREE.Vector2(...p)))
 
 function treeModel() {
   // Shared vertices give smooth, leafy shading instead of facets.
@@ -55,7 +60,7 @@ function treeModel() {
   for (let i = 0; i < at.count; i++) {
     v.fromBufferAttribute(at, i)
     v.multiplyScalar(0.94 + 0.13 * Math.sin(v.x * 4 + v.y * 3) * Math.cos(v.z * 4 - v.y * 3))
-    at.setXYZ(i, ...v)
+    at.setXYZ(i, v.x, v.y, v.z)
   }
   crown.computeVertexNormals()
   return mergeGeometries([part(crown, '#fff', 0, 1.65, 0), part(new THREE.CylinderGeometry(0.12, 0.18, 1.1, 6), '#b98a68', 0, 0.5, 0)])
@@ -97,7 +102,7 @@ function boatModel() {
     if (low) at.setX(i, x * 0.86)
   }
   hull.computeVertexNormals()
-  const sail = (points, hex) => part(new THREE.ShapeGeometry(new THREE.Shape(points.map(p => new THREE.Vector2(...p)))), hex)
+  const sail = (points: Point[], hex: string) => part(new THREE.ShapeGeometry(outline(points)), hex)
   return mergeGeometries([
     part(hull, '#f4efe6', 0, 0.3, 0),
     box(1.5, 0.3, 0.7, '#8a5a3a', -0.7, 0.72, 0),
@@ -109,10 +114,10 @@ function boatModel() {
 
 // A four-engine airliner. Nose at +x, wings along z. Windows and lights are separate so they can glow.
 function planeModel() {
-  const slab = (points, thickness, hex, y) => part(
-    mergeVertices(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(p => new THREE.Vector2(...p))), { depth: thickness, bevelEnabled: false }).rotateX(Math.PI / 2)), hex, 0, y, 0)
-  const upright = (points, thickness, hex, z) => part(
-    mergeVertices(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(p => new THREE.Vector2(...p))), { depth: thickness, bevelEnabled: false })), hex, 0, 0, z - thickness / 2)
+  const slab = (points: Point[], thickness: number, hex: string, y: number) => part(
+    mergeVertices(new THREE.ExtrudeGeometry(outline(points), { depth: thickness, bevelEnabled: false }).rotateX(Math.PI / 2)), hex, 0, y, 0)
+  const upright = (points: Point[], thickness: number, hex: string, z: number) => part(
+    mergeVertices(new THREE.ExtrudeGeometry(outline(points), { depth: thickness, bevelEnabled: false })), hex, 0, 0, z - thickness / 2)
 
   const profile = new THREE.SplineCurve([[0.05, -7.6], [0.4, -6], [0.72, -4.2], [0.78, -3], [0.78, 0], [0.78, 4], [0.7, 5.4], [0.46, 6.4], [0.2, 6.85], [0, 6.95]].map(p => new THREE.Vector2(...p)))
   const hull = part(new THREE.LatheGeometry(profile.getPoints(48), 28).rotateZ(-Math.PI / 2), '#fbf8f2')
@@ -154,7 +159,7 @@ function planeModel() {
 
 function glowTexture() {
   const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 })
-  const ctx = canvas.getContext('2d'), fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  const ctx = canvas.getContext('2d')!, fade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
   fade.addColorStop(0, '#ffc98a')
   fade.addColorStop(0.4, '#8a6233')
   fade.addColorStop(1, '#000')
@@ -169,16 +174,16 @@ function glowTexture() {
 
 export function createTown() {
   const group = new THREE.Group()
-  const solid = (options = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...options })
-  const added = (options = {}) => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, ...options })
-  const crowd = (geometry, material, count) => {
+  const solid = (options: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, ...options })
+  const added = (options: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, ...options })
+  const crowd = <M extends THREE.Material>(geometry: THREE.BufferGeometry, material: M, count: number) => {
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     mesh.frustumCulled = false
     group.add(mesh)
     return mesh
   }
 
-  const flat = (hex, lift) => ({ material: new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95 }), lift })
+  const flat = (hex: string, lift: number) => ({ material: new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95 }), lift })
   const PAVING = flat('#b5a896', 0.02), KERB = flat('#cfc5b6', 0.04), ASPHALT = flat('#5f666b', 0.06)
   const tile = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
   const surfaces = new THREE.Group()
@@ -186,7 +191,7 @@ export function createTown() {
   const quay = new THREE.Mesh(new THREE.BoxGeometry(EDGE * 2, GROUND * 2 + 0.1, 0.7), new THREE.MeshStandardMaterial({ color: '#cfc5b6', roughness: 0.9 }))
   land.receiveShadow = quay.receiveShadow = true
   group.add(land, quay, surfaces)
-  const lay = ({ material, lift }, x, z, width, depth) => {
+  const lay = ({ material, lift }: ReturnType<typeof flat>, x: number, z: number, width: number, depth: number) => {
     const mesh = new THREE.Mesh(tile, material)
     mesh.position.set(x, GROUND + lift, z)
     mesh.scale.set(width, 1, depth)
@@ -223,16 +228,17 @@ export function createTown() {
   group.add(plane)
 
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3(), tint = new THREE.Color()
-  const place = (mesh, i, x, y, z, turn, sx, sy = sx, sz = sx) =>
+  const place = (mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, turn: number, sx: number, sy = sx, sz = sx) =>
     mesh.setMatrixAt(i, matrix.makeRotationY(turn).scale(scale.set(sx, sy, sz)).setPosition(x, y, z))
 
-  let traffic = [], sky = 66, shore = 0
+  let traffic: { road: Road; from: number; straight: number; radius: number; lap: number; speed: number; start: number; share: number }[] = []
+  let sky = 66, shore = 0
 
-  function arrange(layout, plots, back, front) {
+  function arrange(layout: Layout, plots: Plot[], back: number, front: number) {
     const roads = ROADS[layout].map(road => road.axis === 'x'
       ? { from: -EDGE, to: EDGE, ...road }
       : { from: back, to: ROADS[layout][0].at - ROADS[layout][0].width / 2, ...road })
-    const point = (road, along, across) => road.axis === 'x' ? [along, road.at + across] : [road.at + across, along]
+    const point = (road: Road, along: number, across: number) => road.axis === 'x' ? [along, road.at + across] : [road.at + across, along]
     // Level flight in the strip of sky between the menu and the headline, well above every tower.
     sky = layout === 'wide' ? 72 : 75.5
     shore = back
@@ -244,13 +250,13 @@ export function createTown() {
     const halfCity = Math.max(...plots.map(plot => Math.abs(plot.x) + plot.width / 2)) + 1.2
     const streets = [...new Set(plots.map(plot => plot.z))]
     for (const z of streets) {
-      const depth = plots.find(plot => plot.z === z).width + 1.8
+      const depth = plots.find(plot => plot.z === z)!.width + 1.8
       lay(PAVING, 0, z, halfCity * 2, depth)
     }
     lay(PAVING, 0, front - 1.3, EDGE * 2, 2)
     for (const { axis, at, width, from, to } of roads) {
       const middle = (from + to) / 2, length = to - from
-      for (const [surface, extra] of [[KERB, 1], [ASPHALT, 0]]) {
+      for (const [surface, extra] of [[KERB, 1], [ASPHALT, 0]] as const) {
         if (axis === 'x') lay(surface, middle, at, length, width + extra)
         else lay(surface, at, middle, width + extra, length)
       }
@@ -276,7 +282,7 @@ export function createTown() {
     lamps.count = bulbs.count = pools.count = lit
 
     let grown = 0
-    const plant = (x, z, size) => {
+    const plant = (x: number, z: number, size: number) => {
       if (grown === trees.instanceMatrix.count) return
       const tall = random() < 0.25 ? 1.45 : between(0.9, 1.15)
       place(trees, grown, x, GROUND, z, random() * 6.3, size * (tall > 1.3 ? 0.75 : 1), size * tall)
@@ -313,11 +319,11 @@ export function createTown() {
     cars.count = carLights.count = beams.count = traffic.length
 
     for (const mesh of [paint, lamps, trees]) mesh.instanceMatrix.needsUpdate = true
-    trees.instanceColor.needsUpdate = cars.instanceColor.needsUpdate = true
+    trees.instanceColor!.needsUpdate = cars.instanceColor!.needsUpdate = true
   }
 
   // mood runs from 0 (storm) to 1 (clear). Heavy trading days have heavy traffic.
-  function update(time, mood) {
+  function update(time: number, mood: number) {
     const busy = lerp(1, 0.6, mood)
     traffic.forEach(({ road, from, straight, radius, lap, speed, start, share }, i) => {
       // How far round the lap: out along the straight, half a turn, back, half a turn.

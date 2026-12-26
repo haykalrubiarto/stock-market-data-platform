@@ -10,53 +10,7 @@
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <canvas id="city" aria-hidden="true"></canvas>
-
-  <header>
-    <p class="wordmark">
-      <svg viewBox="0 0 16 14" width="22" height="19" aria-hidden="true"><path fill="currentColor" d="M0 7h4v7H0zM6 0h4v14H6zM12 4h4v10h-4z"/></svg>
-      Tickertown
-    </p>
-    <fieldset class="day">
-      <legend class="sr-only">Market day</legend>
-      <label><input type="radio" name="day" value="up" checked><span>Dec 24 <b id="move-up"></b></span></label>
-      <label><input type="radio" name="day" value="down"><span>Simulated sell-off <b id="move-down"></b></span></label>
-    </fieldset>
-    <button id="open-list" class="button" aria-expanded="false" aria-controls="list">All 50 stocks</button>
-  </header>
-
-  <main>
-    <h1 class="sr-only">The market, built to scale</h1>
-    <div class="intro">
-      <p class="key">Height is market cap. Lit windows are trading volume. The sky is the market’s day.</p>
-      <p class="hint">Pick a building to visit it, or drag to look around.</p>
-    </div>
-  </main>
-
-  <aside id="stock" class="panel" aria-labelledby="stock-name" hidden>
-    <button class="close" aria-label="Back to the skyline"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-    <h2 id="stock-name" tabindex="-1"></h2>
-    <p class="price"><span id="stock-price"></span> <span id="stock-change"></span></p>
-    <dl>
-      <div><dt>Market cap</dt><dd id="stock-cap"></dd></div>
-      <div><dt>Shares traded</dt><dd id="stock-volume"></dd></div>
-      <div><dt>Size in this city</dt><dd id="stock-rank"></dd></div>
-    </dl>
-    <p class="compare" id="stock-compare"></p>
-  </aside>
-
-  <aside id="list" class="panel" aria-labelledby="list-title" hidden>
-    <button class="close" aria-label="Close the list"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-    <h2 id="list-title" tabindex="-1">All 50 stocks</h2>
-    <p id="no-webgl" hidden>Your browser can’t draw the 3D city, so here is everything in it.</p>
-    <table>
-      <thead><tr><th scope="col">Stock</th><th scope="col">Price</th><th scope="col">Day</th><th scope="col">Market cap</th></tr></thead>
-      <tbody></tbody>
-    </table>
-  </aside>
-
-  <div id="tip" hidden></div>
-  <footer id="source"></footer>
-  <script type="module" src="/src/main.js"></script>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>
