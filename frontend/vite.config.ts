@@ -5,5 +5,5 @@ export default defineConfig({
   plugins: [react()],
   server: { proxy: { '/api': process.env.API_URL ?? 'http://localhost:8000' } },
   // West of London a date without a time zone slips to the day before, so test there.
-  test: { environment: 'jsdom', env: { TZ: 'America/New_York' } },
+  test: { dir: 'src', environment: 'jsdom', env: { TZ: 'America/New_York' } },
 })

@@ -22,7 +22,7 @@ Log in with a username and password to keep a watchlist, or choose "Try the demo
 - `backend/`: FastAPI and PostgreSQL. It also holds the loader, which simulates a year of daily prices.
 - `Dockerfile`: builds the page, then puts it in the same image as the API.
 
-GitHub Actions checks the types and code style and runs all the tests on every push. The backend tests use a real PostgreSQL database.
+GitHub Actions checks the types and code style and runs all the tests on every push. The backend tests use a real PostgreSQL database, and a browser test visits the same image that goes live.
 
 ## Run everything in Docker
 
@@ -91,6 +91,14 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+Browser, from `frontend/`, with everything running in Docker and Google Chrome installed. It visits the site like a person would: picks a building, searches, opens the demo and saves a stock.
+
+```bash
+npm run test:browser
+```
+
+It tests http://localhost:5173 unless `SITE_URL` says otherwise.
 
 Backend, from `backend/`, with the database running and [uv](https://docs.astral.sh/uv/) installed:
 
