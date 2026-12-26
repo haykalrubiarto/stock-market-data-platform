@@ -14,7 +14,27 @@ export interface MarketDay {
   change: number | null
   stocks: Stock[]
 }
+// What /api/stocks/{symbol}/prices returns.
+export interface Price {
+  day: string
+  close: number
+  volume: number
+}
+export interface History {
+  symbol: string
+  name: string
+  source: string
+  prices: Price[] // oldest first
+}
 export interface Plot { x: number; z: number; width: number }
+
+/** The same date some months earlier, or that month's last day when it is shorter. */
+export function monthsBefore(day: string, months: number) {
+  const then = new Date(day), wanted = then.getUTCDate()
+  then.setUTCMonth(then.getUTCMonth() - months)
+  if (then.getUTCDate() !== wanted) then.setUTCDate(0)
+  return then.toISOString().slice(0, 10)
+}
 
 // The sky: 1 is clear, 0 is a full storm, reached when the whole market falls 2.5%.
 export const clearness = (change: number | null) => Math.min(1, Math.max(0, 1 + (change ?? 0) / 2.5))

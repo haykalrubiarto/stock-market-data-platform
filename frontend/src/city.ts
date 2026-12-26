@@ -378,12 +378,15 @@ export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onP
       return
     }
     const { group: { position }, height } = buildings[visiting]
-    const away = Math.max(15 + height * 1.75, 6.5 / spread)
+    // Wide: from the street. Narrow: from above, because its short streets stand too close together to see between.
+    const [away, up] = layout === 'wide'
+      ? [Math.max(15 + height * 1.75, 6.5 / spread), 5 + height * 0.08]
+      : [Math.max(22 + height * 3, 6.5 / spread), 18 + height * 2.3]
     wantedLook.set(position.x, GROUND + height * 0.52, position.z)
-    wantedEye.set(position.x + Math.sin(angle - 0.3) * away, wantedLook.y + 5 + height * 0.08, position.z + Math.cos(angle - 0.3) * away)
+    wantedEye.set(position.x + Math.sin(angle - 0.3) * away, wantedLook.y + up, position.z + Math.cos(angle - 0.3) * away)
     // Slide the picture aside so the panel never covers the building.
-    if (innerWidth > 760) wantedOffset.set(210, 0)
-    else wantedOffset.set(0, innerHeight * 0.14)
+    if (innerWidth > 760) wantedOffset.set(Math.min(300, innerWidth * 0.27), 0)
+    else wantedOffset.set(0, innerHeight * 0.2)
   }
 
   function arrange(next: Layout) {

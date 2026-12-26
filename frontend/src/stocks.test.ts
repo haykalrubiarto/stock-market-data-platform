@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { clearness, litShare, layouts, fitDistance } from './stocks.ts'
+import { clearness, monthsBefore, litShare, layouts, fitDistance } from './stocks.ts'
 import type { Layout } from './stocks.ts'
 import { ROADS } from './town.ts'
 
@@ -20,6 +20,15 @@ test('the sky clears and storms with the market', () => {
   assert.equal(clearness(null), 1)
   assert.equal(clearness(-1.25), 0.5)
   assert.equal(clearness(-2.79), 0)
+})
+
+test('a range starts on the same date some months earlier', () => {
+  assert.equal(monthsBefore('2026-12-24', 1), '2026-11-24')
+  assert.equal(monthsBefore('2026-12-24', 12), '2025-12-24')
+  assert.equal(monthsBefore('2026-01-15', 3), '2025-10-15')
+  // Shorter months end earlier.
+  assert.equal(monthsBefore('2026-12-31', 1), '2026-11-30')
+  assert.equal(monthsBefore('2028-02-29', 12), '2027-02-28')
 })
 
 test('lit windows stay between dim and full', () => {

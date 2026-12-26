@@ -7,6 +7,8 @@ The stock market as a 3D city: a building's height is the company's market cap, 
 
 The city, prices and weather all come from the API. The prices are simulated: the companies are real, but none of the figures are.
 
+Search for a stock or pick a building to see its price chart. Each stock has its own address, such as `/stocks/AAPL`.
+
 ## Run everything in Docker
 
 ```bash
@@ -65,3 +67,7 @@ uv run pytest
 ```
 
 The backend tests create their own `tickertown_test` database and never touch the development data.
+
+## Credits
+
+The price charts use TradingView Lightweight Charts™, Copyright (c) 2025 TradingView, Inc. https://www.tradingview.com/

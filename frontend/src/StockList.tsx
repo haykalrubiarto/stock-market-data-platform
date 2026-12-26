@@ -9,7 +9,7 @@ interface Props {
   noCity: boolean
   titleRef: Ref<HTMLHeadingElement>
   onClose: () => void
-  onVisit: (rank: number) => void
+  onVisit: (symbol: string) => void
 }
 
 export function StockList({ day, open, noCity, titleRef, onClose, onVisit }: Props) {
@@ -28,7 +28,7 @@ export function StockList({ day, open, noCity, titleRef, onClose, onVisit }: Pro
           {stocks.toSorted((a, b) => b.cap - a.cap).map(stock => (
             <tr key={stock.symbol}>
               <td>
-                <button title={stock.name} aria-label={`${stock.symbol}, ${stock.name}`} onClick={() => onVisit(stocks.indexOf(stock))}>
+                <button title={stock.name} aria-label={`${stock.symbol}, ${stock.name}`} onClick={() => onVisit(stock.symbol)}>
                   {stock.symbol}
                 </button>
               </td>

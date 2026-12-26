@@ -1,0 +1,205 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createChart } from 'lightweight-charts'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { CityLoader } from './CityLoader.tsx'
+import { createCity } from './city.ts'
+import { answer, history as prices } from './fake-api.ts'
+
+// The test browser can't draw, so only the drawing libraries are replaced.
+const city = { setDay: vi.fn(), visit: vi.fn() }
+vi.mock('./city.ts', () => ({ createCity: vi.fn() }))
+vi.mock('lightweight-charts', () => ({ createChart: vi.fn(), LineSeries: 'line', HistogramSeries: 'bars' }))
+
+const fetchMock = vi.fn<(url: string) => Promise<Response>>()
+const setData = { line: vi.fn(), bars: vi.fn() }
+let moveCrosshair: (event: { time?: string }) => void
+
+beforeEach(() => {
+  history.replaceState(null, '', '/')
+  vi.stubGlobal('fetch', fetchMock.mockReset().mockImplementation(answer))
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  Element.prototype.scrollIntoView = vi.fn()
+  city.visit.mockReset()
+  vi.mocked(createCity).mockReset().mockResolvedValue(city)
+  setData.line.mockReset()
+  setData.bars.mockReset()
+  vi.mocked(createChart).mockReset().mockImplementation((() => ({
+    addSeries: (kind: 'line' | 'bars') => ({ setData: setData[kind], priceScale: () => ({ applyOptions: () => {} }) }),
+    timeScale: () => ({ fitContent: () => {} }),
+    subscribeCrosshairMove: (handler: typeof moveCrosshair) => { moveCrosshair = handler },
+    remove: () => {},
+  })) as unknown as typeof createChart)
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** Answers normally, except for addresses that start with the given one. */
+const except = (start: string, reply: () => Promise<Response>) =>
+  fetchMock.mockImplementation(url => url.startsWith(start) ? reply() : answer(url))
+const never = () => new Promise<Response>(() => {})
+const down = () => Promise.reject(new TypeError('Failed to fetch'))
+
+async function openAt(path: string) {
+  history.replaceState(null, '', path)
+  render(<CityLoader />)
+  return screen.findByRole<HTMLInputElement>('combobox', { name: /Find a stock/ })
+}
+const type = (box: HTMLElement, value: string) => { box.focus(); fireEvent.change(box, { target: { value } }) }
+const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
+const panel = (name: string) => screen.findByRole('complementary', { name })
+
+/* ---------- search ---------- */
+
+test('search finds stocks by ticker or name, and works from the keyboard', async () => {
+  const box = await openAt('/')
+  type(box, 'bbb')
+  expect((await screen.findByRole('option')).textContent).toBe('BBB Beta')
+
+  type(box, 'a') // Alpha, and Beta by its last letter
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2))
+  const chosen = () => screen.getByRole('option', { selected: true })
+  expect(box.getAttribute('aria-activedescendant')).toBe(chosen().id)
+  expect(chosen().textContent).toBe('AAA Alpha')
+  press('ArrowDown')
+  expect(chosen().textContent).toBe('BBB Beta')
+  expect(box.getAttribute('aria-activedescendant')).toBe(chosen().id)
+  press('ArrowDown')
+  expect(chosen().textContent).toBe('AAA Alpha')
+  press('ArrowUp')
+  press('Enter')
+
+  await panel('Beta (BBB)')
+  expect(location.pathname).toBe('/stocks/BBB')
+  expect(city.visit).toHaveBeenLastCalledWith(1)
+  expect(document.activeElement?.textContent).toBe('Beta (BBB)')
+  expect(box.value).toBe('')
+})
+
+test('search says when it is loading, and when nothing matches', async () => {
+  const box = await openAt('/')
+  except('/api/stocks?', never)
+  type(box, 'alpha')
+  expect(screen.getByRole('status').textContent).toBe('Searching…')
+  press('Enter')
+  expect(location.pathname).toBe('/')
+
+  fetchMock.mockImplementation(answer)
+  type(box, 'zzz')
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('No stocks match “zzz”.'))
+  type(box, '   ')
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('search shows an error, and can try again', async () => {
+  const box = await openAt('/')
+  except('/api/stocks?', down)
+  type(box, 'alpha')
+  expect((await screen.findByRole('alert')).textContent).toBe('Search isn’t answering.')
+  fetchMock.mockImplementation(answer)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await screen.findByRole('option', { name: 'AAA Alpha' })
+})
+
+test('Escape clears the search first, and only then leaves the stock', async () => {
+  const box = await openAt('/stocks/AAA')
+  type(box, 'beta')
+  await screen.findByRole('option')
+  press('Escape')
+  expect(box.value).toBe('')
+  expect(location.pathname).toBe('/stocks/AAA')
+  press('Escape')
+  expect(location.pathname).toBe('/')
+})
+
+/* ---------- address ---------- */
+
+test('a stock’s address opens it directly, as after a refresh', async () => {
+  await openAt('/stocks/aaa')
+  await panel('Alpha (AAA)')
+  await waitFor(() => expect(city.visit).toHaveBeenCalledWith(0))
+  expect(document.title).toBe('Alpha (AAA) | Tickertown')
+})
+
+test('a building opens its stock, and the browser’s back button returns', async () => {
+  await openAt('/')
+  const { onPick } = vi.mocked(createCity).mock.calls[0][1]
+  act(() => onPick(0))
+  await panel('Alpha (AAA)')
+  expect(location.pathname).toBe('/stocks/AAA')
+  history.back()
+  await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Alpha (AAA)' })).toBeNull())
+  expect(location.pathname).toBe('/')
+  expect(city.visit).toHaveBeenLastCalledWith(null)
+})
+
+test.each(['/stocks/NOPE', '/stocks/%'])('an unknown ticker says so: %s', async path => {
+  await openAt(path)
+  const view = await panel(`No stock called “${path.split('/')[2]}”`)
+  expect(within(view).getByRole('alert').textContent).toMatch(/Check the ticker/)
+  expect(within(view).queryByText(/Simulated/)).toBeNull()
+  expect(createChart).not.toHaveBeenCalled()
+  fireEvent.click(within(view).getByRole('button', { name: 'Back to the skyline' }))
+  expect(location.pathname).toBe('/')
+})
+
+/* ---------- chart ---------- */
+
+test('the chart switches between ranges', async () => {
+  await openAt('/stocks/AAA')
+  const range = (name: string) => screen.findByRole<HTMLInputElement>('radio', { name })
+  expect((await range('1 year')).checked).toBe(true)
+  const first = () => setData.line.mock.lastCall![0][0].time
+  expect(first()).toBe('2026-01-01')
+  for (const [name, day] of [['1 month', '2026-11-24'], ['3 months', '2026-09-24'], ['6 months', '2026-06-24']]) {
+    fireEvent.click(await range(name))
+    expect(first()).toBe(day)
+    expect(setData.line.mock.lastCall![0].at(-1)).toEqual({ time: '2026-12-24', value: 407 })
+    expect(setData.bars.mock.lastCall![0].at(-1)).toEqual({ time: '2026-12-24', value: 358e6 })
+  }
+  expect(createChart).toHaveBeenCalledTimes(1)
+})
+
+test('pointing at the chart reads out that day', async () => {
+  await openAt('/stocks/AAA')
+  const readout = async () => (await screen.findByText(/shares traded/)).textContent
+  expect(await readout()).toBe('Dec 24, 2026: closed at $407.00, 358.0M shares traded')
+  act(() => moveCrosshair({ time: '2026-01-02' }))
+  expect(await readout()).toBe('Jan 2, 2026: closed at $51.00, 2.0M shares traded')
+  act(() => moveCrosshair({}))
+  expect(await readout()).toMatch(/^Dec 24/)
+})
+
+test('the stock view credits TradingView and says the prices are simulated', async () => {
+  await openAt('/stocks/AAA')
+  const view = await panel('Alpha (AAA)')
+  within(view).getByText('Simulated figures, not real prices.')
+  const link = await within(view).findByRole('link', { name: 'https://www.tradingview.com/' })
+  expect(link.parentElement!.textContent).toContain('TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc.')
+  expect(vi.mocked(createChart).mock.calls[0][1]).toMatchObject({ layout: { attributionLogo: true } })
+})
+
+test('the chart says when it is loading', async () => {
+  except('/api/stocks/', never)
+  await openAt('/stocks/AAA')
+  expect(within(await panel('Alpha (AAA)')).getByRole('status').textContent).toBe('Loading the chart…')
+})
+
+test('the chart shows an error, and can try again', async () => {
+  except('/api/stocks/', down)
+  await openAt('/stocks/AAA')
+  expect((await screen.findByRole('alert')).textContent).toMatch(/^The chart can’t load/)
+  within(await panel('Alpha (AAA)')).getByText('Simulated figures, not real prices.')
+  fetchMock.mockImplementation(answer)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await screen.findByRole('radio', { name: '1 month' })
+})
+
+test('a stock without prices says so', async () => {
+  except('/api/stocks/', async () => Response.json({ ...prices, prices: [] }))
+  await openAt('/stocks/AAA')
+  await screen.findByText('There are no prices for this stock yet.')
+})
