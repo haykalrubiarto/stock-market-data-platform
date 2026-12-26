@@ -10,7 +10,8 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import HTTPException
 
-hasher = PasswordHasher()
+# OWASP's recommended settings. The library's own take 8 times the processor time: 4 seconds a login on the live site.
+hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 # Checked when the username doesn't exist, so that answer takes as long as a wrong password does.
 NOBODY = hasher.hash(secrets.token_urlsafe())
 

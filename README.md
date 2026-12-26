@@ -51,6 +51,25 @@ Open http://localhost:5173. Saved changes appear in the browser straight away, w
 
 The dev server passes `/api` requests on to http://localhost:8000. Set `API_URL` to use an API somewhere else.
 
+## The live image
+
+The live site is one container: the API, which also serves the built page. To build it and try it against the Compose database, on http://localhost:8080:
+
+```bash
+docker build -t tickertown .
+```
+
+```bash
+docker run --rm --network stock-market-data-platform_default -p 127.0.0.1:8080:8000 -e DATABASE_URL=postgresql://tickertown:tickertown@db:5432/tickertown tickertown
+```
+
+It makes the tables and adds any missing prices each time it starts. Settings come from environment variables:
+
+- `DATABASE_URL`: the address of the PostgreSQL database.
+- `PORT`: 8000 unless set.
+
+Session cookies need https, or `localhost` in Chrome and Firefox. `/live` answers without using the database, for a host's constant checks, and `/health` also checks the database. The image only believes visitor addresses passed on by Cloudflare and private networks, so behind other proxies, set `FORWARDED_ALLOW_IPS` to theirs.
+
 ## Checks
 
 Frontend, from `frontend/`:

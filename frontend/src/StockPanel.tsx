@@ -1,11 +1,18 @@
+import { Suspense, lazy } from 'react'
 import type { Ref } from 'react'
 import { CloseButton } from './CloseButton.tsx'
-import { PriceChart } from './PriceChart.tsx'
 import { WatchButton } from './WatchButton.tsx'
 import type { Account } from './account.ts'
 import { useApi } from './api.ts'
 import { cap, change, millions, money, tone } from './format.ts'
 import type { History, MarketDay, Stock } from './stocks.ts'
+
+const ChartMissing = () => <p role="alert">The chart can’t load. Reload the page to try again.</p>
+// Only a stock's page needs the chart code. Without the catch, a failed download would take the whole page down.
+const PriceChart = lazy(() => import('./PriceChart.tsx').then(({ PriceChart }) => ({ default: PriceChart }), error => {
+  console.error(error)
+  return { default: ChartMissing }
+}))
 
 function compare(stock: Stock, tallest: Stock) {
   if (stock === tallest) return 'The tallest building in the city.'
@@ -44,7 +51,7 @@ export function StockPanel({ symbol, day, account, nameRef, onClose, onLogIn }: 
                 <button className="retry" onClick={retry}>Try again</button>
               </>
             )}
-            {history && (history.prices.length ? <PriceChart prices={history.prices} selected={day.day} /> : <p>There are no prices for this stock yet.</p>)}
+            {history && (history.prices.length ? <Suspense fallback={<p role="status">Loading the chart…</p>}><PriceChart prices={history.prices} selected={day.day} /></Suspense> : <p>There are no prices for this stock yet.</p>)}
             {!!history?.prices.length && (
               <p className="credit">
                 TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc. <a href="https://www.tradingview.com/">https://www.tradingview.com/</a>

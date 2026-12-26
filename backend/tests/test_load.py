@@ -1,6 +1,7 @@
 import io
 import json
-from datetime import date
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 import pytest
 from conftest import LAST
@@ -17,6 +18,38 @@ def test_running_twice_changes_nothing(db):
     first = table(db)
     load.main()
     assert table(db) == first and len(first) > 50 * 250
+
+
+def test_a_restart_only_adds_the_missing_days_and_keeps_accounts(db, monkeypatch):
+    load.main()
+    complete = table(db)
+    db.execute("INSERT INTO users (username, password_hash) VALUES ('Ada', 'hash')")
+    db.execute("INSERT INTO watchlist_items (user_id, symbol) SELECT id, 'AAPL' FROM users")
+    db.execute("DELETE FROM daily_prices WHERE day > '2026-12-01'")
+    db.execute("DELETE FROM daily_prices WHERE symbol = 'IBM'")
+    db.execute("UPDATE daily_prices SET volume = 1 WHERE symbol = 'AAPL' AND day = '2026-12-01'")
+    load.main()
+    changed = [(old, new) for old, new in zip(complete, table(db), strict=True) if old != new]
+    assert [new[3] for _, new in changed] == [1], "days already there are not written again"
+    monkeypatch.setattr(load, "simulate", lambda last: pytest.fail("nothing is missing"))
+    load.main()
+    assert db.execute("SELECT username, symbol FROM users JOIN watchlist_items ON id = user_id").fetchall() == [("Ada", "AAPL")]
+
+
+def test_two_copies_starting_together_both_succeed(db):
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(lambda _: load.main(), range(2)))
+    assert len(table(db)) == len(load.STOCKS) * len(load.trading_days(date.today() - timedelta(1)))
+
+
+@pytest.mark.parametrize("address", [
+    "'postgresql://ada:SECRET@host/db'", "psql 'postgresql://ada:SECRET@host/db'", "postgresql://ada:SECRET%@host/db",
+])
+def test_a_mistyped_database_address_is_not_repeated(monkeypatch, address):
+    monkeypatch.setattr(load, "DATABASE_URL", address)
+    with pytest.raises(SystemExit) as stopped:
+        load.main()
+    assert "DATABASE_URL" in str(stopped.value) and "SECRET" not in str(stopped.value)
 
 
 def test_a_later_run_adds_days_without_rewriting_old_ones():

@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://tickertown:tickertown@localhost:5432/tickertown")
 
@@ -63,7 +64,7 @@ def trading_days(last):
 
 
 def simulate(last):
-    """Yield (symbol, shares, prices). Fixed seeds: a later run adds days and never rewrites old ones."""
+    """Yield (symbol, shares, prices). Fixed seeds: a later run gives the same days again, and then the new ones."""
     days = trading_days(last)
     rng, swing, market = random.Random("market"), 0.008, []
     for _ in days:
@@ -86,8 +87,13 @@ def simulate(last):
 
 
 def load_simulated(conn, last=None):
-    for symbol, shares, prices in simulate(last or date.today() - timedelta(1)):
-        save(conn, symbol, shares, prices)
+    """Add the days that are missing. Every start of the live site runs this, so with nothing to add it stops at once."""
+    last = last or date.today() - timedelta(1)
+    newest = dict(conn.execute("SELECT symbol, max(day) FROM daily_prices GROUP BY symbol").fetchall())
+    if all(newest.get(symbol, date.min) >= trading_days(last)[-1] for symbol in STOCKS):
+        return
+    for symbol, shares, prices in simulate(last):
+        save(conn, symbol, shares, [price for price in prices if price[0] > newest.get(symbol, date.min)])
 
 
 # ---------- Alpha Vantage
@@ -151,7 +157,15 @@ def main():
         sys.exit("PRICE_SOURCE must be simulated or alphavantage.")
     if source == "alphavantage" and not key:
         sys.exit("Set ALPHA_VANTAGE_KEY to load real prices.")
+    try:
+        conninfo_to_dict(DATABASE_URL)
+    except psycopg.ProgrammingError:
+        # The error itself can repeat the password.
+        sys.exit("DATABASE_URL is not a valid address. It must start with postgresql:// and have no quotes around it.")
     with psycopg.connect(DATABASE_URL) as conn:
+        # During a deploy two copies can start together, so they take turns. Each commit ends a turn.
+        take_turn = "SELECT pg_advisory_xact_lock(1)"
+        conn.execute(take_turn)
         conn.execute(Path(__file__).with_name("schema.sql").read_text())
         if conn.execute("SELECT 1 FROM stocks WHERE source <> %s LIMIT 1", (source,)).fetchone():
             sys.exit(f"This database holds prices from another source. Use an empty one for {source}.")
@@ -162,6 +176,7 @@ def main():
                 [(symbol, name, source) for symbol, name in STOCKS.items()],
             )
         conn.commit()
+        conn.execute(take_turn)
         if source == "simulated":
             load_simulated(conn)
         else:

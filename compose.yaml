@@ -16,7 +16,7 @@ services:
       retries: 30
 
   api:
-    build: backend
+    build: { context: ., target: api }
     environment:
       DATABASE_URL: postgresql://tickertown:tickertown@db:5432/tickertown
       PRICE_SOURCE: ${PRICE_SOURCE:-simulated}
@@ -27,7 +27,7 @@ services:
       db: { condition: service_healthy }
 
   web:
-    build: frontend
+    build: { context: ., target: web }
     environment:
       API_URL: http://api:8000
     ports: ["127.0.0.1:5173:5173"]

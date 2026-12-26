@@ -7,11 +7,13 @@ import { StockPanel } from './StockPanel.tsx'
 import { Timeline } from './Timeline.tsx'
 import { Tip } from './Tip.tsx'
 import { useAccount } from './account.ts'
-import { createCity } from './city.ts'
 import type { City, Hit } from './city.ts'
 import { date } from './format.ts'
 import type { MarketDay } from './stocks.ts'
 import { pathOf, symbolIn } from './url.ts'
+
+// The 3D code is most of the download. Fetched on its own, it doesn't hold up the page, and arrives alongside the prices.
+const cityCode = import('./city.ts')
 
 export function App({ days }: { days: MarketDay[] }) {
   const latest = days.length - 1
@@ -119,13 +121,13 @@ export function App({ days }: { days: MarketDay[] }) {
   })
   useEffect(() => {
     const stop = new AbortController()
-    createCity(canvas.current!, {
+    cityCode.then(({ createCity }) => createCity(canvas.current!, {
       days,
       calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
       signal: stop.signal,
       onPick: rank => onPick(rank),
       onHover: setHit,
-    }).then(made => onReady(made)).catch(error => {
+    })).then(made => onReady(made)).catch(error => {
       if (stop.signal.aborted) return
       console.error(error)
       onNoCity()

@@ -2,17 +2,19 @@ import os
 import secrets
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from psycopg import Connection, DataError, OperationalError
 from psycopg.errors import ForeignKeyViolation
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, SecretStr
+from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 
 from app.accounts import Limit, hasher, is_password, token_hash
 from app.load import DATABASE_URL
@@ -33,11 +35,17 @@ def check(conn: Connection[DictRow]) -> None:
 pool: ConnectionPool[Connection[DictRow]] = ConnectionPool(
     DATABASE_URL,
     open=False,
-    timeout=3,
+    # Neon allows about 105 connections on its smallest size, and a deploy briefly runs two copies of this.
+    min_size=1,
+    max_size=4,
+    # Long enough for Neon to wake up, and shorter than the 10 seconds the page waits.
+    timeout=8,
     # By default the pool waits longer after each failed attempt, so it can stay down long after the database is back.
     reconnect_timeout=5,
     check=check,
-    kwargs={"row_factory": dict_row},
+    # Neon closes connections when it goes to sleep. The check above notices, but one cut off without a goodbye would keep
+    # it waiting for minutes, so give up on a silent connection after 3 seconds.
+    kwargs={"row_factory": dict_row, "connect_timeout": 5, "tcp_user_timeout": 3000},
 )
 
 
@@ -48,7 +56,8 @@ async def lifespan(_):
 
 
 app = FastAPI(title="Tickertown API", lifespan=lifespan)
-app.add_middleware(GZipMiddleware)
+# Only the API's answers: Render compresses the page's files itself, and here each visitor's copy would take processor time.
+app.add_middleware(GZipMiddleware, exclude_content_types=(*DEFAULT_EXCLUDED_CONTENT_TYPES, "text/*"))
 
 
 def connection():
@@ -117,6 +126,12 @@ class Price(BaseModel):
 class History(Stock):
     source: str
     prices: list[Price]
+
+
+@app.get("/live")
+async def live() -> dict[str, str]:
+    """For the host's constant checks. Leaves the database alone, so that it can go to sleep."""
+    return {"status": "ok"}
 
 
 @app.get("/health")
@@ -376,3 +391,23 @@ def watch(db: Database, user: UserId, symbol: str) -> None:
 @app.delete("/api/watchlist/{symbol}", status_code=204)
 def unwatch(db: Database, user: UserId, symbol: str) -> None:
     db.execute("DELETE FROM watchlist_items WHERE user_id = %s AND symbol = upper(%s)", (user, symbol))
+
+
+# ---------- the page
+
+
+class Site(StaticFiles):
+    """The built page. A stock's address gives the same page, which reads the address itself."""
+
+    async def get_response(self, path, scope):
+        top = path.split("/")[0]
+        response = await super().get_response("index.html" if top == "stocks" else path, scope)
+        # Names in assets/ change with their contents. The page itself must be fresh, or it asks for files that are gone.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if top == "assets" else "no-cache"
+        return response
+
+
+# Only in the production image. During local work, Vite serves the page. Last, because it answers every other address.
+SITE = Path(__file__).parents[1] / "site"
+if SITE.is_dir():
+    app.mount("/", Site(directory=SITE, html=True))
