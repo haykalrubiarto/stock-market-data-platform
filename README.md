@@ -4,7 +4,7 @@ The stock market as a 3D city: a building's height is the company's market cap, 
 
 **See it live: https://tickertown-c527.onrender.com** (after a quiet spell, the first visit takes about a minute to wake it up)
 
-![The city through December 2026: sunshine, then a storm on the 15th when the market fell 2.79%, clearing again by the 24th. Then a flight to NVIDIA's building, with its price chart beside it.](docs/city.gif)
+![The city through December 2026: sunshine, then a storm on the 15th when the market fell 2.79%, clearing again by the 24th. Then a flight to NVIDIA's building, with its price chart beside it.](docs/city.avif)
 
 The prices are simulated: the companies are real, but none of the figures are.
 
@@ -16,18 +16,7 @@ Log in with a username and password to keep a watchlist, or choose "Try the demo
 
 ## How it works
 
-```mermaid
-flowchart LR
-    browser["<b>Browser</b><br>React page<br>Three.js city<br>price charts"]
-    subgraph render["One Docker container on Render"]
-        api["<b>FastAPI</b><br>serves the page and the API<br>logins and rate limits"]
-        loader["<b>Price loader</b><br>runs at every start"]
-    end
-    db[("<b>PostgreSQL</b> on Neon<br>prices, accounts,<br>watchlists")]
-    browser <-->|"https"| api
-    api <-->|"pool of up to 4 connections"| db
-    loader -->|"makes the tables,<br>adds missing days"| db
-```
+![The browser talks over HTTPS to one Docker container on Render. In it, FastAPI serves the page and the API, and a price loader runs at every start. Both use a PostgreSQL database on Neon, which holds the prices, accounts and watchlists.](docs/how-it-works.svg)
 
 - `frontend/`: React, TypeScript, Vite and Three.js. The page asks the API for the whole year at once, so moving through the days needs no more requests.
 - `backend/`: FastAPI and PostgreSQL. It also holds the loader, which simulates a year of daily prices.

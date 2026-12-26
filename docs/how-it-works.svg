@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" role="img" aria-labelledby="title" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <title id="title">How Tickertown works: browser, one container on Render, PostgreSQL on Neon</title>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffd3a3"/></marker>
+  </defs>
+  <style>
+    .name { font-size: 28px; font-weight: 700; fill: #fff8ef }
+    .line { font-size: 20px; fill: #d5e0e6 }
+    .place { font-size: 18px; font-weight: 600; fill: #ffd3a3 }
+    .label { font-size: 18px; fill: #fff8ef; text-anchor: middle }
+    .card { fill: #16324c; stroke: #3d5f80; stroke-width: 1.5 }
+    .arrow { stroke: #ffd3a3; stroke-width: 2.5; fill: none }
+  </style>
+
+  <rect width="1200" height="560" rx="20" fill="#0d2236"/>
+
+  <text class="place" x="40" y="66">Visitor</text>
+  <rect class="card" x="40" y="96" width="240" height="198" rx="14"/>
+  <text class="name" x="64" y="144">Browser</text>
+  <text class="line" x="64" y="184">React page</text>
+  <text class="line" x="64" y="216">Three.js city</text>
+  <text class="line" x="64" y="248">Price charts</text>
+
+  <rect x="410" y="28" width="380" height="504" rx="18" fill="#122b43" stroke="#ffd3a3" stroke-width="1.5" stroke-dasharray="7 7"/>
+  <text class="place" x="440" y="66">Render: one Docker container</text>
+  <rect class="card" x="440" y="96" width="320" height="198" rx="14"/>
+  <text class="name" x="464" y="144">FastAPI</text>
+  <text class="line" x="464" y="184">Serves the page and the API</text>
+  <text class="line" x="464" y="216">Logins and watchlists</text>
+  <text class="line" x="464" y="248">Rate limits</text>
+  <rect class="card" x="440" y="346" width="320" height="156" rx="14"/>
+  <text class="name" x="464" y="394">Price loader</text>
+  <text class="line" x="464" y="434">Runs at every start</text>
+  <text class="line" x="464" y="466">Simulates daily prices</text>
+
+  <text class="place" x="920" y="66">Neon</text>
+  <path class="card" d="M920 122v354c0 14 54 26 120 26s120-12 120-26V122"/>
+  <ellipse class="card" cx="1040" cy="122" rx="120" ry="26"/>
+  <text class="name" x="944" y="204">PostgreSQL</text>
+  <text class="line" x="944" y="244">Stocks and prices</text>
+  <text class="line" x="944" y="276">Accounts</text>
+  <text class="line" x="944" y="308">Watchlists</text>
+
+  <path class="arrow" d="M286 195H434" marker-start="url(#tip)" marker-end="url(#tip)"/>
+  <text class="label" x="345" y="180">HTTPS</text>
+  <path class="arrow" d="M766 195H914" marker-start="url(#tip)" marker-end="url(#tip)"/>
+  <text class="label" x="855" y="180">SQL</text>
+  <path class="arrow" d="M766 424H914" marker-end="url(#tip)"/>
+  <text class="label" x="855" y="384">Adds</text>
+  <text class="label" x="855" y="408">new days</text>
+</svg>
