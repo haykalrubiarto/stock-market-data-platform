@@ -2,6 +2,8 @@
 
 The stock market as a 3D city: a building's height is the company's market cap, its lit windows are trading volume, and the sky follows the market's day.
 
+**See it live: https://tickertown-c527.onrender.com** (after a quiet spell, the first visit takes about a minute to wake it up)
+
 - `frontend/`: React, TypeScript, Vite and Three.js
 - `backend/`: FastAPI and PostgreSQL, with a year of simulated daily prices
 
