@@ -410,8 +410,11 @@ export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onP
     renderer.shadowMap.needsUpdate = true
   }
 
+  // A phone's small screen can be drawn at its full sharpness with fewer pixels than a laptop's at 1.75.
+  let budget = 3_000_000, slow = 0
+
   function resize() {
-    const ratio = Math.min(devicePixelRatio, 1.75)
+    const ratio = Math.min(devicePixelRatio, Math.max(1.75, Math.sqrt(budget / (innerWidth * innerHeight))))
     renderer.setPixelRatio(ratio)
     renderer.setSize(innerWidth, innerHeight, false)
     composer.setPixelRatio(ratio)
@@ -505,6 +508,12 @@ export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onP
     const now = performance.now()
     const dt = calm ? 10 : Math.min((now - last) / 1000, 0.05)
     const time = calm ? 0 : (now - started) / 1000
+    // Too slow for that many pixels. Battery saving on an iPhone runs at 30 frames a second, which is still fine.
+    slow = now - last > 1000 / 24 ? slow + 1 : Math.max(0, slow - 1)
+    if (slow > 30 && budget) {
+      budget = 0
+      resize()
+    }
     last = now
     frame++
 
