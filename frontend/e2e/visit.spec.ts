@@ -7,7 +7,11 @@ test('a visitor explores the city and keeps a watchlist', async ({ page }) => {
   await expect(async () => {
     await page.locator('#city').click({ position: { x: 442, y: 400 } })
     await expect(page).toHaveURL(/\/stocks\/\w+/, { timeout: 1000 })
-  }).toPass({ timeout: 90_000 })
+  }).toPass({ timeout: 180_000 })
+
+  // Without a graphics card the city takes about a minute to build, so go on without its code, like a visitor without 3D.
+  await page.route(/\/city[-.]/, route => route.abort())
+  await page.goto('/')
 
   await page.getByRole('combobox', { name: 'Find a stock' }).fill('microsoft')
   await page.getByRole('option', { name: /MSFT/ }).click()

@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 180_000, // GitHub's machines draw the city without a graphics card.
+  timeout: 300_000, // GitHub's machines draw the city without a graphics card.
   expect: { timeout: 15_000 },
   use: {
     baseURL: process.env.SITE_URL ?? 'http://localhost:5173',
