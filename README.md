@@ -1,19 +1,39 @@
-# Stock Market Data Platform
+# Tickertown
 
 The stock market as a 3D city: a building's height is the company's market cap, its lit windows are trading volume, and the sky follows the market's day.
 
 **See it live: https://tickertown-c527.onrender.com** (after a quiet spell, the first visit takes about a minute to wake it up)
 
-- `frontend/`: React, TypeScript, Vite and Three.js
-- `backend/`: FastAPI and PostgreSQL, with a year of simulated daily prices
+![The city through December 2026: sunshine, then a storm on the 15th when the market fell 2.79%, clearing again by the 24th. Then a flight to NVIDIA's building, with its price chart beside it.](docs/city.gif)
 
-The city, prices and weather all come from the API. The prices are simulated: the companies are real, but none of the figures are.
+The prices are simulated: the companies are real, but none of the figures are.
 
 Drag the slider to any trading day of the last year, or press play to watch the city grow, shrink, clear and storm.
 
 Search for a stock or pick a building to see its price chart. Each stock has its own address, such as `/stocks/AAPL`.
 
 Log in with a username and password to keep a watchlist, or choose "Try the demo" for your own temporary account. Passwords are hashed with Argon2, and there is no email, so a forgotten password can't be reset.
+
+## How it works
+
+```mermaid
+flowchart LR
+    browser["<b>Browser</b><br>React page<br>Three.js city<br>price charts"]
+    subgraph render["One Docker container on Render"]
+        api["<b>FastAPI</b><br>serves the page and the API<br>logins and rate limits"]
+        loader["<b>Price loader</b><br>runs at every start"]
+    end
+    db[("<b>PostgreSQL</b> on Neon<br>prices, accounts,<br>watchlists")]
+    browser <-->|"https"| api
+    api <-->|"pool of up to 4 connections"| db
+    loader -->|"makes the tables,<br>adds missing days"| db
+```
+
+- `frontend/`: React, TypeScript, Vite and Three.js. The page asks the API for the whole year at once, so moving through the days needs no more requests.
+- `backend/`: FastAPI and PostgreSQL. It also holds the loader, which simulates a year of daily prices.
+- `Dockerfile`: builds the page, then puts it in the same image as the API.
+
+GitHub Actions checks the types and code style and runs all the tests on every push. The backend tests use a real PostgreSQL database.
 
 ## Run everything in Docker
 
