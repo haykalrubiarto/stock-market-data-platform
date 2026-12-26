@@ -1,14 +1,23 @@
+import os
+import secrets
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query
-from psycopg import Connection, OperationalError
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from psycopg import Connection, DataError, OperationalError
+from psycopg.errors import ForeignKeyViolation
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, SecretStr
 
+from app.accounts import Limit, hasher, is_password, token_hash
 from app.load import DATABASE_URL
+
+# On unless switched off, so a live site can't forget it. Compose switches it off: Safari drops such cookies over http.
+SECURE_COOKIE = os.environ.get("SECURE_COOKIE") != "false"
 
 
 def check(conn: Connection[DictRow]) -> None:
@@ -45,7 +54,21 @@ def connection():
         yield conn
 
 
-Database = Annotated[Connection[DictRow], Depends(connection)]
+# "function" saves changes before the answer goes out. The default saves after, too late for the browser's next request.
+Database = Annotated[Connection[DictRow], Depends(connection, scope="function")]
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(_: Request, error: RequestValidationError) -> JSONResponse:
+    """FastAPI's usual answer, without the copy of what was sent: that can be a password."""
+    return JSONResponse({"detail": [{key: e[key] for key in ("type", "loc", "msg")} for e in error.errors()]}, 422)
+
+
+@app.exception_handler(DataError)
+@app.exception_handler(UnicodeEncodeError)
+async def unreadable(_: Request, __: Exception) -> JSONResponse:
+    """Text that can't be stored or hashed, such as a zero byte or half an emoji."""
+    return JSONResponse({"detail": "That text can't be read."}, 422)
 
 
 class Stock(BaseModel):
@@ -145,3 +168,171 @@ def prices(db: Database, symbol: str) -> History:
         stock,
     ).fetchall()
     return History(**stock, prices=[Price(**row) for row in rows])
+
+
+# ---------- accounts
+
+SESSION = timedelta(days=30)
+DEMO = timedelta(days=1)
+DEMO_STOCKS = ["AAPL", "NVDA", "JPM", "KO", "NFLX"]
+
+# One person guessing one password, one address guessing across many accounts, and mass-produced accounts.
+login_tries, address_tries = Limit(5, minutes=15), Limit(20, minutes=15)
+signups, demos = Limit(20, minutes=60), Limit(10, minutes=60)
+
+
+class Login(BaseModel):
+    username: str = Field(max_length=200)
+    password: SecretStr = Field(max_length=200)
+
+
+class SignUp(BaseModel):
+    # Demo accounts have a hyphen in their name, so they never take one that somebody wants.
+    username: str = Field(pattern="^[A-Za-z0-9_]{3,20}$")
+    password: SecretStr = Field(min_length=8, max_length=200)
+
+
+class User(BaseModel):
+    username: str
+    expires_at: datetime | None  # only on a demo account
+
+
+def address(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
+Address = Annotated[str, Depends(address)]
+
+
+def same_site(sec_fetch_site: Annotated[str | None, Header()] = None) -> None:
+    """For changes that need no cookie or JSON: without this, a page on another site could make them for a visitor."""
+    if sec_fetch_site == "cross-site":
+        raise HTTPException(403, "Do this on the site itself.")
+
+
+def visitor(db: Database, session: Annotated[str | None, Cookie()] = None) -> DictRow | None:
+    """The user this browser is logged in as. Nothing else in a request says who is asking."""
+    if not session:
+        return None
+    return db.execute(
+        """SELECT id, username, users.expires_at FROM sessions JOIN users ON id = user_id
+           WHERE token_hash = %s AND sessions.expires_at > now()""",
+        (token_hash(session),),
+    ).fetchone()
+
+
+Visitor = Annotated[DictRow | None, Depends(visitor)]
+
+
+def user_id(visitor: Visitor) -> int:
+    if not visitor:
+        raise HTTPException(401, "Log in first.")
+    return visitor["id"]
+
+
+UserId = Annotated[int, Depends(user_id)]
+
+
+def start_session(db: Connection[DictRow], response: Response, user: int, lasts: timedelta) -> None:
+    # Expired rows already open nothing. Deleting them here saves having a scheduled job.
+    db.execute("DELETE FROM sessions WHERE expires_at <= now()")
+    db.execute("DELETE FROM users WHERE expires_at <= now()")
+    token = secrets.token_urlsafe(32)
+    db.execute(
+        "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (%s, %s, now() + %s)",
+        (token_hash(token), user, lasts),
+    )
+    response.set_cookie(
+        "session", token, max_age=int(lasts.total_seconds()), httponly=True, samesite="lax", secure=SECURE_COOKIE
+    )
+
+
+@app.post("/api/signup", status_code=204)
+def sign_up(db: Database, address: Address, response: Response, new: SignUp) -> None:
+    """Create an account and log in to it."""
+    signups.take(address)
+    row = db.execute(
+        "INSERT INTO users (username, password_hash) VALUES (%s, %s) ON CONFLICT DO NOTHING RETURNING id",
+        (new.username, hasher.hash(new.password.get_secret_value())),
+    ).fetchone()
+    if not row:
+        raise HTTPException(409, "That username is taken.")
+    start_session(db, response, row["id"], SESSION)
+
+
+@app.post("/api/login", status_code=204)
+def log_in(db: Database, address: Address, response: Response, login: Login) -> None:
+    # Counted and looked up in the same form: PostgreSQL's lower() reads some letters differently.
+    username = login.username.lower()
+    pair = (address, username)
+    address_tries.take(address)
+    login_tries.take(pair)
+    row = db.execute("SELECT id, password_hash FROM users WHERE lower(username) = %s", (username,)).fetchone()
+    # Checked even without a user: a quicker answer would give away which usernames exist.
+    right = is_password(login.password.get_secret_value(), row["password_hash"] if row else None)
+    if not row or not right:
+        raise HTTPException(401, "Wrong username or password.")
+    # Only failures count towards the limits.
+    address_tries.give_back(address)
+    login_tries.give_back(pair)
+    start_session(db, response, row["id"], SESSION)
+
+
+@app.post("/api/demo", status_code=204, dependencies=[Depends(same_site)])
+def start_demo(db: Database, address: Address, response: Response) -> None:
+    """Log in to a new temporary account with a few stocks on its watchlist."""
+    demos.take(address)
+    row = db.execute(
+        "INSERT INTO users (username, expires_at) VALUES (%s, now() + %s) RETURNING id",
+        (f"demo-{secrets.token_hex(6)}", DEMO),
+    ).fetchone()
+    assert row
+    db.execute(
+        "INSERT INTO watchlist_items (user_id, symbol) SELECT %s, symbol FROM stocks WHERE symbol = ANY(%s)",
+        (row["id"], DEMO_STOCKS),
+    )
+    start_session(db, response, row["id"], DEMO)
+
+
+@app.post("/api/logout", status_code=204, dependencies=[Depends(same_site)])
+def log_out(db: Database, response: Response, session: Annotated[str | None, Cookie()] = None) -> None:
+    if session:
+        db.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash(session),))
+    response.delete_cookie("session", httponly=True, samesite="lax", secure=SECURE_COOKIE)
+
+
+@app.get("/api/me")
+def me(visitor: Visitor) -> User | None:
+    """Who is logged in, or null."""
+    return User(**visitor) if visitor else None
+
+
+# ---------- watchlist
+
+
+@app.get("/api/watchlist")
+def watchlist(db: Database, user: UserId) -> list[Stock]:
+    """The stocks on your watchlist, newest first."""
+    rows = db.execute(
+        """SELECT symbol, name FROM watchlist_items JOIN stocks USING (symbol)
+           WHERE user_id = %s ORDER BY added_at DESC, symbol""",
+        (user,),
+    ).fetchall()
+    return [Stock(**row) for row in rows]
+
+
+@app.put("/api/watchlist/{symbol}", status_code=204)
+def watch(db: Database, user: UserId, symbol: str) -> None:
+    """Add a stock. Adding it again changes nothing."""
+    try:
+        db.execute(
+            "INSERT INTO watchlist_items (user_id, symbol) VALUES (%s, upper(%s)) ON CONFLICT DO NOTHING",
+            (user, symbol),
+        )
+    except ForeignKeyViolation:
+        raise HTTPException(404, "No such stock.")
+
+
+@app.delete("/api/watchlist/{symbol}", status_code=204)
+def unwatch(db: Database, user: UserId, symbol: str) -> None:
+    db.execute("DELETE FROM watchlist_items WHERE user_id = %s AND symbol = upper(%s)", (user, symbol))

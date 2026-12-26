@@ -9,6 +9,8 @@ The city, prices and weather all come from the API. The prices are simulated: th
 
 Search for a stock or pick a building to see its price chart. Each stock has its own address, such as `/stocks/AAPL`.
 
+Log in with a username and password to keep a watchlist, or choose "Try the demo" for your own temporary account. Passwords are hashed with Argon2, and there is no email, so a forgotten password can't be reset.
+
 ## Run everything in Docker
 
 ```bash

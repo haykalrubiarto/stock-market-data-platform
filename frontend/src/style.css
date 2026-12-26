@@ -144,15 +144,34 @@ dd { font-weight: 600; text-align: right; }
 .price + .simulated { margin: -1rem 0 1.25rem; }
 .compare { padding-top: 1rem; border-top: 1px solid rgb(213 224 230 / .2); color: var(--soft); }
 
-#list table { width: 100%; margin-top: 1rem; border-collapse: collapse; font-size: .9375rem; }
-#list th { padding: .4rem 0; color: var(--soft); font-weight: 500; text-align: right; }
-#list th:first-child { text-align: left; }
-#list td { padding: 0 0 0 .5rem; border-top: 1px solid rgb(213 224 230 / .15); text-align: right; }
-#list td:first-child { padding: 0; text-align: left; }
-#list td button { min-height: 44px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650; text-align: left; text-underline-offset: .25em; cursor: pointer; }
-#list tr:hover td button { text-decoration: underline; }
+.stocks { width: 100%; margin-top: 1rem; border-collapse: collapse; font-size: .9375rem; }
+.stocks th { padding: .4rem 0; color: var(--soft); font-weight: 500; text-align: right; }
+.stocks th:first-child { text-align: left; }
+.stocks td { padding: 0 0 0 .5rem; border-top: 1px solid rgb(213 224 230 / .15); text-align: right; }
+.stocks td:first-child { padding: 0; text-align: left; }
+.stocks td button { min-height: 44px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 650; text-align: left; text-underline-offset: .25em; cursor: pointer; }
+.stocks tr:hover td button { text-decoration: underline; }
 
 #tip { position: fixed; z-index: 1; top: 0; left: 0; padding: .45rem .75rem; border-radius: 6px; background: var(--deep); font-size: .9375rem; white-space: nowrap; pointer-events: none; }
+
+.watch { margin-bottom: 1.25rem; }
+.watch .retry, .demo .retry, .who .retry { margin: 0; }
+.empty { margin-top: 1rem; color: var(--soft); }
+.who { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid rgb(213 224 230 / .2); color: var(--soft); font-size: .9375rem; }
+.who p { min-width: 0; overflow-wrap: anywhere; }
+.who b { color: var(--paper); }
+.who .retry { flex: none; }
+
+#account form { display: grid; margin-top: 1rem; }
+#account label { margin: .75rem 0 .35rem; font-weight: 600; }
+#account input { width: 100%; min-height: 44px; padding: 0 1rem; border: 1px solid rgb(213 224 230 / .55); border-radius: 6px; background: none; color: inherit; font: inherit; }
+#account form [role=alert] { margin-top: 1rem; }
+#account form .button { justify-self: stretch; margin-top: 1.25rem; background: var(--paper); color: var(--deep); }
+#account form .button:hover { background: var(--sun); }
+.rule { margin-top: .4rem; color: var(--soft); font-size: .875rem; }
+.rule b { color: var(--paper); font-weight: 600; }
+.link { min-height: 44px; margin-top: .25rem; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: .25em; cursor: pointer; }
+.demo { margin-top: .75rem; padding-top: 1.25rem; border-top: 1px solid rgb(213 224 230 / .2); }
 
 .notice {
   position: fixed;
@@ -172,7 +191,7 @@ dd { font-weight: 600; text-align: right; }
 .notice .button { margin-top: 1.25rem; background: var(--paper); color: var(--deep); }
 .notice .button:hover { background: var(--sun); }
 
-@media (max-width: 1200px) {
+@media (max-width: 1400px) {
   header { grid-template-columns: auto 1fr; row-gap: .25rem; }
   header .day { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
   .panel { top: 8.5rem; max-height: calc(100dvh - 12rem); }
@@ -180,14 +199,15 @@ dd { font-weight: 600; text-align: right; }
 @media (max-width: 760px) {
   header { grid-template-columns: 1fr auto; padding-block: .75rem 2rem; }
   .tools { display: contents; }
-  .search { grid-row: 2; grid-column: 1 / -1; }
+  .search { grid-row: 2; }
+  .tools .account { grid-row: 2; }
   .results { width: 100%; }
   header .day { grid-row: 3; gap: 1rem; font-size: .8125rem; }
   header:has(~ .visiting) .day { padding: 0 .5rem; }
   .intro { grid-template-columns: 1fr; gap: .5rem; padding-bottom: 4.5rem; }
   .key { font-size: 1.2rem; }
   .panel { inset: auto 1rem 1rem; width: auto; max-height: 52dvh; padding: 1.25rem; }
-  #list { max-height: 72dvh; }
+  #list, #account { max-height: 72dvh; }
   #stock { width: auto; max-height: 60dvh; }
   .chart-area { min-height: 17rem; }
   .chart { height: 11rem; }

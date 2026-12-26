@@ -24,6 +24,7 @@ export const history: History = {
 /** Answers every address the page asks for, the way the real API does. */
 export async function answer(url: string) {
   const { pathname, searchParams } = new URL(url, 'http://localhost')
+  if (pathname === '/api/me') return Response.json(null)
   if (pathname === '/api/city') return Response.json(searchParams.has('day') ? storm : latest)
   if (pathname === '/api/stocks') {
     const q = searchParams.get('q')!.toLowerCase()

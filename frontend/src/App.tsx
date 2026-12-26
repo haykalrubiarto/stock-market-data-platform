@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { AccountPanel } from './AccountPanel.tsx'
 import { Search } from './Search.tsx'
 import { StockList } from './StockList.tsx'
 import { StockPanel } from './StockPanel.tsx'
 import { Tip } from './Tip.tsx'
+import { useAccount } from './account.ts'
 import { createCity } from './city.ts'
 import type { City, Hit } from './city.ts'
 import { change, date } from './format.ts'
@@ -13,13 +15,16 @@ import { pathOf, symbolIn } from './url.ts'
 export function App({ days }: { days: MarketDay[] }) {
   const [day, setDay] = useState(days[0])
   const [symbol, setSymbol] = useState(() => symbolIn(location.pathname))
-  const [listOpen, setListOpen] = useState(false)
+  const [open, setOpen] = useState<'list' | 'account' | null>(null)
+  const account = useAccount()
   const [hit, setHit] = useState<Hit | null>(null)
   const [noCity, setNoCity] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
   const city = useRef<City>(null)
   const listButton = useRef<HTMLButtonElement>(null)
   const listTitle = useRef<HTMLHeadingElement>(null)
+  const accountButton = useRef<HTMLButtonElement>(null)
+  const accountTitle = useRef<HTMLHeadingElement>(null)
   const stockName = useRef<HTMLHeadingElement>(null)
 
   // A stock without a building, or an unknown one, leaves the camera on the skyline.
@@ -35,7 +40,7 @@ export function App({ days }: { days: MarketDay[] }) {
     flushSync(() => {
       setSymbol(next)
       setHit(null)
-      if (next !== null) setListOpen(false)
+      if (next !== null) setOpen(null)
     })
     city.current?.visit(rankOf(next))
     const target = next === null ? listButton : stockName
@@ -49,13 +54,25 @@ export function App({ days }: { days: MarketDay[] }) {
 
   function openList() {
     visit(null)
-    flushSync(() => setListOpen(true))
+    flushSync(() => setOpen('list'))
     listTitle.current?.focus({ preventScroll: true })
   }
 
-  function closeList() {
-    setListOpen(false)
-    listButton.current?.focus()
+  // An open stock stays underneath, and is back when this closes.
+  function openAccount() {
+    flushSync(() => setOpen('account'))
+    accountTitle.current?.focus({ preventScroll: true })
+  }
+
+  function closePanel() {
+    setOpen(null)
+    ;(open === 'list' ? listButton : accountButton).current?.focus()
+  }
+
+  function onLoggedIn() {
+    if (symbol !== null) flushSync(() => setOpen(null))
+    const target = symbol === null ? accountTitle : stockName
+    target.current?.focus({ preventScroll: true })
   }
 
   function changeDay(next: MarketDay) {
@@ -83,7 +100,7 @@ export function App({ days }: { days: MarketDay[] }) {
   })
   const onNoCity = useEffectEvent(() => {
     setNoCity(true)
-    setListOpen(symbol === null)
+    setOpen(symbol === null ? 'list' : null)
   })
   useEffect(() => {
     const stop = new AbortController()
@@ -105,7 +122,7 @@ export function App({ days }: { days: MarketDay[] }) {
   }, [days])
 
   const onEscape = useEffectEvent(() => {
-    if (listOpen) closeList()
+    if (open) closePanel()
     else visit(null)
   })
   useEffect(() => {
@@ -134,9 +151,14 @@ export function App({ days }: { days: MarketDay[] }) {
         </fieldset>
         <div className="tools">
           <Search onPick={visit} />
-          <button className="button" ref={listButton} aria-expanded={listOpen} aria-controls="list" onClick={listOpen ? () => setListOpen(false) : openList}>
+          <button className="button" ref={listButton} aria-expanded={open === 'list'} aria-controls="list" onClick={open === 'list' ? () => setOpen(null) : openList}>
             All 50 stocks
           </button>
+          {account.user !== undefined && (
+            <button className="button account" ref={accountButton} aria-expanded={open === 'account'} onClick={open === 'account' ? () => setOpen(null) : openAccount}>
+              {account.user ? 'Watchlist' : 'Log in'}
+            </button>
+          )}
         </div>
       </header>
 
@@ -150,8 +172,13 @@ export function App({ days }: { days: MarketDay[] }) {
         )}
       </main>
 
-      {symbol !== null && <StockPanel key={symbol} symbol={symbol} day={day} nameRef={stockName} onClose={() => visit(null)} />}
-      <StockList day={day} open={listOpen} noCity={noCity} titleRef={listTitle} onClose={closeList} onVisit={visit} />
+      {symbol !== null && open !== 'account' && (
+        <StockPanel key={symbol} symbol={symbol} day={day} account={account} nameRef={stockName} onClose={() => visit(null)} onLogIn={openAccount} />
+      )}
+      {open === 'account' && (
+        <AccountPanel account={account} day={day} titleRef={accountTitle} onClose={closePanel} onVisit={visit} onLoggedIn={onLoggedIn} />
+      )}
+      <StockList day={day} open={open === 'list'} noCity={noCity} titleRef={listTitle} onClose={closePanel} onVisit={visit} />
       {hit && hit.rank !== visiting && <Tip stock={day.stocks[hit.rank]} x={hit.x} y={hit.y} />}
       <footer>
         {day.source === 'simulated' && <><b>Simulated prices.</b> The companies are real, but none of these figures are. </>}

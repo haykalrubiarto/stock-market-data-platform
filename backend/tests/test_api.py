@@ -5,16 +5,6 @@ from conftest import LAST
 from app import load
 
 
-@pytest.fixture(scope="module")
-def api(client):
-    with psycopg.connect(load.DATABASE_URL, autocommit=True) as conn:
-        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
-    load.main()
-    with psycopg.connect(load.DATABASE_URL) as conn:
-        conn.execute("DELETE FROM daily_prices WHERE day > %s", (LAST,))
-    return client
-
-
 def symbols(response):
     return [stock["symbol"] for stock in response.json()]
 

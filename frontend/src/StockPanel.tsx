@@ -1,6 +1,8 @@
 import type { Ref } from 'react'
 import { CloseButton } from './CloseButton.tsx'
 import { PriceChart } from './PriceChart.tsx'
+import { WatchButton } from './WatchButton.tsx'
+import type { Account } from './account.ts'
 import { useApi } from './api.ts'
 import { cap, change, millions, money, tone } from './format.ts'
 import type { History, MarketDay, Stock } from './stocks.ts'
@@ -13,11 +15,13 @@ function compare(stock: Stock, tallest: Stock) {
 interface Props {
   symbol: string
   day: MarketDay
+  account: Account
   nameRef: Ref<HTMLHeadingElement>
   onClose: () => void
+  onLogIn: () => void
 }
 
-export function StockPanel({ symbol, day, nameRef, onClose }: Props) {
+export function StockPanel({ symbol, day, account, nameRef, onClose, onLogIn }: Props) {
   const { stocks, source } = day, stock = stocks.find(other => other.symbol === symbol)
   const { data: history, error, retry } = useApi<History>(`/api/stocks/${encodeURIComponent(symbol)}/prices`)
   const unknown = error?.cause === 404
@@ -28,6 +32,7 @@ export function StockPanel({ symbol, day, nameRef, onClose }: Props) {
       <h2 id="stock-name" tabIndex={-1} ref={nameRef}>{unknown ? `No stock called “${symbol}”` : name ? `${name} (${symbol})` : symbol}</h2>
       {stock && <p className="price">{money(stock.price)} <span className={tone(stock.change)}>{change(stock.change)}</span></p>}
       {!unknown && source === 'simulated' && <p className="simulated">Simulated figures, not real prices.</p>}
+      {name && <WatchButton symbol={symbol} account={account} onLogIn={onLogIn} />}
       {unknown
         ? <p className="compare" role="alert">Check the ticker, or search for the company by name.</p>
         : (

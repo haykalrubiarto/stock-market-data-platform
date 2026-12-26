@@ -37,5 +37,16 @@ def client(database):
     """The running API. Shared, because its connection pool can only be opened once."""
     from app.main import app
 
-    with TestClient(app) as running:
+    # https, because the session cookie is Secure unless switched off.
+    with TestClient(app, base_url="https://testserver") as running:
         yield running
+
+
+@pytest.fixture(scope="module")
+def api(client):
+    with psycopg.connect(load.DATABASE_URL, autocommit=True) as conn:
+        conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+    load.main()
+    with psycopg.connect(load.DATABASE_URL) as conn:
+        conn.execute("DELETE FROM daily_prices WHERE day > %s", (LAST,))
+    return client

@@ -40,7 +40,7 @@ test('builds the city, the list and the switch from the API', async () => {
   fetchMock.mockImplementation(answer)
   render(<CityLoader />)
   await screen.findByRole('radio', { name: 'Latest: Dec 24 +0.24%' })
-  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/city', '/api/city?day=2026-12-15'])
+  expect(fetchMock.mock.calls.map(([url]) => url).filter(url => url.startsWith('/api/city'))).toEqual(['/api/city', '/api/city?day=2026-12-15'])
 
   // Each building keeps its place, so both days list the stocks in the same order.
   const { days } = vi.mocked(createCity).mock.calls[0][1]

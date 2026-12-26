@@ -21,6 +21,7 @@ services:
       DATABASE_URL: postgresql://tickertown:tickertown@db:5432/tickertown
       PRICE_SOURCE: ${PRICE_SOURCE:-simulated}
       ALPHA_VANTAGE_KEY: ${ALPHA_VANTAGE_KEY:-}
+      SECURE_COOKIE: "false" # this setup has no https; leave it out on a live site
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       db: { condition: service_healthy }
