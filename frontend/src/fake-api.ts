@@ -1,18 +1,12 @@
-import type { History, MarketDay } from './stocks.ts'
+import type { History, Year } from './stocks.ts'
 
-export const latest: MarketDay = {
-  day: '2026-12-24', source: 'simulated', change: 0.24,
+// The storm is on the second of these four days.
+export const year: Year = {
+  source: 'simulated',
+  days: ['2026-12-14', '2026-12-15', '2026-12-23', '2026-12-24'],
   stocks: [
-    { symbol: 'AAA', name: 'Alpha', price: 100, change: 1.5, cap: 2e12, volume: 30e6 },
-    { symbol: 'BBB', name: 'Beta', price: 50, change: -0.5, cap: 4e11, volume: 5e6 },
-  ],
-}
-// Beta is the larger one on this day, so the API lists it first.
-export const storm: MarketDay = {
-  day: '2026-12-15', source: 'simulated', change: -2.79,
-  stocks: [
-    { symbol: 'BBB', name: 'Beta', price: 60, change: -2, cap: 2.1e12, volume: 9e6 },
-    { symbol: 'AAA', name: 'Alpha', price: 90, change: -4, cap: 1.8e12, volume: 60e6 },
+    { symbol: 'AAA', name: 'Alpha', shares: 20e9, closes: [93.75, 90, 98.522, 100], volumes: [30e6, 60e6, 30e6, 30e6] },
+    { symbol: 'BBB', name: 'Beta', shares: 8e9, closes: [51, 50, 50.25, 50], volumes: [5e6, 9e6, 5e6, 5e6] },
   ],
 }
 // One price a day for all of 2026, up to Dec 24.
@@ -25,10 +19,10 @@ export const history: History = {
 export async function answer(url: string) {
   const { pathname, searchParams } = new URL(url, 'http://localhost')
   if (pathname === '/api/me') return Response.json(null)
-  if (pathname === '/api/city') return Response.json(searchParams.has('day') ? storm : latest)
+  if (pathname === '/api/year') return Response.json(year)
   if (pathname === '/api/stocks') {
     const q = searchParams.get('q')!.toLowerCase()
-    return Response.json(latest.stocks.filter(({ symbol, name }) => symbol.toLowerCase().startsWith(q) || name.toLowerCase().includes(q)).map(({ symbol, name }) => ({ symbol, name })))
+    return Response.json(year.stocks.filter(({ symbol, name }) => symbol.toLowerCase().startsWith(q) || name.toLowerCase().includes(q)).map(({ symbol, name }) => ({ symbol, name })))
   }
   if (pathname === '/api/stocks/AAA/prices') return Response.json(history)
   if (pathname === '/api/stocks/BBB/prices') return Response.json({ ...history, symbol: 'BBB', name: 'Beta' })

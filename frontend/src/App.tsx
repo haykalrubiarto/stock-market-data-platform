@@ -4,16 +4,25 @@ import { AccountPanel } from './AccountPanel.tsx'
 import { Search } from './Search.tsx'
 import { StockList } from './StockList.tsx'
 import { StockPanel } from './StockPanel.tsx'
+import { Timeline } from './Timeline.tsx'
 import { Tip } from './Tip.tsx'
 import { useAccount } from './account.ts'
 import { createCity } from './city.ts'
 import type { City, Hit } from './city.ts'
-import { change, date } from './format.ts'
+import { date } from './format.ts'
 import type { MarketDay } from './stocks.ts'
 import { pathOf, symbolIn } from './url.ts'
 
 export function App({ days }: { days: MarketDay[] }) {
-  const [day, setDay] = useState(days[0])
+  const latest = days.length - 1
+  const [at, setAt] = useState(() => {
+    const asked = new URLSearchParams(location.search).get('day')
+    const found = days.findIndex(({ day }) => day === asked)
+    return found < 0 ? latest : found
+  })
+  const day = days[at]
+  // The latest day needs no address, so a saved link to the page stays up to date.
+  const query = at === latest ? '' : `?day=${day.day}`
   const [symbol, setSymbol] = useState(() => symbolIn(location.pathname))
   const [open, setOpen] = useState<'list' | 'account' | null>(null)
   const account = useAccount()
@@ -29,7 +38,7 @@ export function App({ days }: { days: MarketDay[] }) {
 
   // A stock without a building, or an unknown one, leaves the camera on the skyline.
   const rankOf = (wanted: string | null) => {
-    const rank = days[0].stocks.findIndex(stock => stock.symbol === wanted)
+    const rank = day.stocks.findIndex(stock => stock.symbol === wanted)
     return rank < 0 ? null : rank
   }
   const visiting = rankOf(symbol)
@@ -48,7 +57,7 @@ export function App({ days }: { days: MarketDay[] }) {
   }
 
   function visit(next: string | null) {
-    if (next !== symbol) history.pushState(null, '', pathOf(next))
+    if (next !== symbol) history.pushState(null, '', pathOf(next) + query)
     show(next)
   }
 
@@ -75,10 +84,16 @@ export function App({ days }: { days: MarketDay[] }) {
     target.current?.focus({ preventScroll: true })
   }
 
-  function changeDay(next: MarketDay) {
-    setDay(next)
-    city.current?.setDay(next)
-  }
+  useEffect(() => city.current?.setDay(day), [day])
+
+  // Keeps the day in the address, also after going back. Not on every change: Safari allows 100 in 30 seconds.
+  const keepDay = useEffectEvent(() => {
+    if (location.search !== query) history.replaceState(null, '', location.pathname + query)
+  })
+  useEffect(() => {
+    const timer = setInterval(() => keepDay(), 500)
+    return () => clearInterval(timer)
+  }, [])
 
   const onBack = useEffectEvent(() => show(symbolIn(location.pathname)))
   useEffect(() => {
@@ -87,12 +102,12 @@ export function App({ days }: { days: MarketDay[] }) {
     return () => removeEventListener('popstate', onPop)
   }, [])
 
-  const name = visiting === null ? symbol : `${days[0].stocks[visiting].name} (${symbol})`
+  const name = visiting === null ? symbol : `${day.stocks[visiting].name} (${symbol})`
   useEffect(() => {
     document.title = name ? `${name} | Tickertown` : 'Tickertown: the market, built to scale'
   }, [name])
 
-  const onPick = useEffectEvent((rank: number | null) => visit(rank === null ? null : days[0].stocks[rank].symbol))
+  const onPick = useEffectEvent((rank: number | null) => visit(rank === null ? null : day.stocks[rank].symbol))
   const onReady = useEffectEvent((made: City) => {
     city.current = made
     made.setDay(day)
@@ -140,15 +155,7 @@ export function App({ days }: { days: MarketDay[] }) {
           <svg viewBox="0 0 16 14" width="22" height="19" aria-hidden="true"><path fill="currentColor" d="M0 7h4v7H0zM6 0h4v14H6zM12 4h4v10h-4z" /></svg>
           Tickertown
         </p>
-        <fieldset className="day">
-          <legend className="sr-only">Market day</legend>
-          {days.map((option, i) => (
-            <label key={option.day}>
-              <input type="radio" name="day" value={option.day} checked={day === option} onChange={() => changeDay(option)} />
-              <span>{i ? 'Stormy day' : 'Latest'}: {date(option.day)} <b>{change(option.change)}</b></span>
-            </label>
-          ))}
-        </fieldset>
+        <Timeline days={days} at={at} onChange={setAt} />
         <div className="tools">
           <Search onPick={visit} />
           <button className="button" ref={listButton} aria-expanded={open === 'list'} aria-controls="list" onClick={open === 'list' ? () => setOpen(null) : openList}>

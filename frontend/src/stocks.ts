@@ -7,7 +7,13 @@ export interface Stock {
   change: number | null // percent, none on a stock's first day
   volume: number // shares
 }
-// What /api/city returns.
+// What /api/year returns. Each stock has one close and one volume for every day.
+export interface Year {
+  source: string
+  days: string[] // oldest first
+  stocks: { symbol: string; name: string; shares: number; closes: number[]; volumes: number[] }[] // largest today first
+}
+// The city on one of those days.
 export interface MarketDay {
   day: string // 2026-12-24
   source: string
@@ -26,6 +32,25 @@ export interface History {
   source: string
   prices: Price[] // oldest first
 }
+/** Every day lists the same stocks in the same order, because a building keeps its plot. */
+export function toDays({ source, days, stocks }: Year): MarketDay[] {
+  const worth = (at: number) => stocks.reduce((sum, { shares, closes }) => sum + shares * closes[at], 0)
+  const move = (now: number, before: number) => (now / before - 1) * 100
+  return days.map((day, at) => ({
+    day,
+    source,
+    change: at ? move(worth(at), worth(at - 1)) : null,
+    stocks: stocks.map(({ symbol, name, shares, closes, volumes }) => ({
+      symbol,
+      name,
+      cap: shares * closes[at],
+      price: closes[at],
+      change: at ? move(closes[at], closes[at - 1]) : null,
+      volume: volumes[at],
+    })),
+  }))
+}
+
 export interface Plot { x: number; z: number; width: number }
 
 /** The same date some months earlier, or that month's last day when it is shorter. */

@@ -1,17 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createChart } from 'lightweight-charts'
+import { createChart, createSeriesMarkers } from 'lightweight-charts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { CityLoader } from './CityLoader.tsx'
 import { createCity } from './city.ts'
-import { answer, history as prices } from './fake-api.ts'
+import { answer, history as prices, year } from './fake-api.ts'
 
 // The test browser can't draw, so only the drawing libraries are replaced.
 const city = { setDay: vi.fn(), visit: vi.fn() }
 vi.mock('./city.ts', () => ({ createCity: vi.fn() }))
-vi.mock('lightweight-charts', () => ({ createChart: vi.fn(), LineSeries: 'line', HistogramSeries: 'bars' }))
+vi.mock('lightweight-charts', () => ({ createChart: vi.fn(), createSeriesMarkers: vi.fn(), LineStyle: {}, LineSeries: 'line', HistogramSeries: 'bars' }))
 
 const fetchMock = vi.fn<(url: string) => Promise<Response>>()
 const setData = { line: vi.fn(), bars: vi.fn() }
+const setMarkers = vi.fn(), setLevel = vi.fn()
 let moveCrosshair: (event: { time?: string }) => void
 
 beforeEach(() => {
@@ -24,8 +25,11 @@ beforeEach(() => {
   vi.mocked(createCity).mockReset().mockResolvedValue(city)
   setData.line.mockReset()
   setData.bars.mockReset()
+  setMarkers.mockReset()
+  setLevel.mockReset()
+  vi.mocked(createSeriesMarkers).mockReset().mockReturnValue({ setMarkers } as unknown as ReturnType<typeof createSeriesMarkers>)
   vi.mocked(createChart).mockReset().mockImplementation((() => ({
-    addSeries: (kind: 'line' | 'bars') => ({ setData: setData[kind], priceScale: () => ({ applyOptions: () => {} }) }),
+    addSeries: (kind: 'line' | 'bars') => ({ setData: setData[kind], priceScale: () => ({ applyOptions: () => {} }), createPriceLine: () => ({ applyOptions: setLevel }) }),
     timeScale: () => ({ fitContent: () => {} }),
     subscribeCrosshairMove: (handler: typeof moveCrosshair) => { moveCrosshair = handler },
     remove: () => {},
@@ -46,11 +50,15 @@ const down = () => Promise.reject(new TypeError('Failed to fetch'))
 async function openAt(path: string) {
   history.replaceState(null, '', path)
   render(<CityLoader />)
-  return screen.findByRole<HTMLInputElement>('combobox', { name: /Find a stock/ })
+  const box = await screen.findByRole<HTMLInputElement>('combobox', { name: /Find a stock/ })
+  await waitFor(() => expect(createCity).toHaveBeenCalled())
+  return box
 }
 const type = (box: HTMLElement, value: string) => { box.focus(); fireEvent.change(box, { target: { value } }) }
 const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
 const panel = (name: string) => screen.findByRole('complementary', { name })
+// The chart's controls are on the page a moment before the chart is drawn.
+const charted = () => waitFor(() => expect(createChart).toHaveBeenCalled())
 
 /* ---------- search ---------- */
 
@@ -124,6 +132,34 @@ test('a stock’s address opens it directly, as after a refresh', async () => {
   expect(document.title).toBe('Alpha (AAA) | Tickertown')
 })
 
+test('the day is in the address, and stays after a refresh, opening a stock and going back', async () => {
+  await openAt('/')
+  const slider = () => screen.findByRole<HTMLInputElement>('slider', { name: 'Market day' })
+  fireEvent.change(await slider(), { target: { value: '1' } })
+  await waitFor(() => expect(location.search).toBe('?day=2026-12-15'))
+
+  cleanup()
+  render(<CityLoader />)
+  expect((await slider()).value).toBe('1')
+  await waitFor(() => expect(createCity).toHaveBeenCalledTimes(2))
+  act(() => vi.mocked(createCity).mock.lastCall![1].onPick(0))
+  await panel('Alpha (AAA)')
+  expect(location.pathname + location.search).toBe('/stocks/AAA?day=2026-12-15')
+  // Changed on the stock's page, so going back keeps the newer day.
+  fireEvent.change(await slider(), { target: { value: '2' } })
+  history.back()
+  await waitFor(() => expect(location.pathname + location.search).toBe('/?day=2026-12-23'))
+  expect((await slider()).value).toBe('2')
+
+  fireEvent.change(await slider(), { target: { value: '3' } })
+  await waitFor(() => expect(location.search).toBe(''))
+})
+
+test.each(['', '?day=', '?day=yesterday', '?day=2026-12-20', '?day=1999-01-01'])('without a trading day in the address, the latest one shows: "%s"', async query => {
+  await openAt(`/${query}`)
+  expect(screen.getByRole<HTMLInputElement>('slider', { name: 'Market day' }).value).toBe('3')
+})
+
 test('a building opens its stock, and the browser’s back button returns', async () => {
   await openAt('/')
   const { onPick } = vi.mocked(createCity).mock.calls[0][1]
@@ -152,6 +188,7 @@ test('the chart switches between ranges', async () => {
   await openAt('/stocks/AAA')
   const range = (name: string) => screen.findByRole<HTMLInputElement>('radio', { name })
   expect((await range('1 year')).checked).toBe(true)
+  await charted()
   const first = () => setData.line.mock.lastCall![0][0].time
   expect(first()).toBe('2026-01-01')
   for (const [name, day] of [['1 month', '2026-11-24'], ['3 months', '2026-09-24'], ['6 months', '2026-06-24']]) {
@@ -163,10 +200,38 @@ test('the chart switches between ranges', async () => {
   expect(createChart).toHaveBeenCalledTimes(1)
 })
 
+test('the chart marks the slider’s day in every range that holds it', async () => {
+  await openAt('/stocks/AAA?day=2026-12-15')
+  const marks = () => setMarkers.mock.lastCall![0].map(({ time }: { time: string }) => time)
+  const readout = async () => (await screen.findByText(/shares traded/)).textContent
+  expect(await readout()).toBe('Dec 15, 2026: closed at $398.00, 349.0M shares traded')
+  for (const name of ['1 month', '3 months', '6 months', '1 year']) {
+    fireEvent.click(screen.getByRole('radio', { name }))
+    expect(marks()).toEqual(['2026-12-15'])
+    expect(setLevel).toHaveBeenLastCalledWith({ price: 398, lineVisible: true, axisLabelVisible: true })
+  }
+  fireEvent.change(screen.getByRole('slider', { name: 'Market day' }), { target: { value: '0' } })
+  expect(marks()).toEqual(['2026-12-14'])
+  expect(await readout()).toMatch(/^Dec 14, 2026: closed at \$397\.00/)
+  expect(createChart).toHaveBeenCalledTimes(1)
+})
+
+test('a day before the chart’s range is not marked, and says so', async () => {
+  fetchMock.mockImplementation(async url => url === '/api/year' ? Response.json({ ...year, days: ['2026-06-10', ...year.days.slice(1)] }) : answer(url))
+  await openAt('/stocks/AAA?day=2026-06-10')
+  fireEvent.click(await screen.findByRole('radio', { name: '1 month' }))
+  expect(setMarkers).toHaveBeenLastCalledWith([])
+  screen.getByText(/^Jun 10, 2026: .* This day is before the range shown\.$/)
+  fireEvent.click(screen.getByRole('radio', { name: '1 year' }))
+  expect(setMarkers.mock.lastCall![0]).toHaveLength(1)
+  expect(screen.queryByText(/before the range/)).toBeNull()
+})
+
 test('pointing at the chart reads out that day', async () => {
   await openAt('/stocks/AAA')
   const readout = async () => (await screen.findByText(/shares traded/)).textContent
   expect(await readout()).toBe('Dec 24, 2026: closed at $407.00, 358.0M shares traded')
+  await charted()
   act(() => moveCrosshair({ time: '2026-01-02' }))
   expect(await readout()).toBe('Jan 2, 2026: closed at $51.00, 2.0M shares traded')
   act(() => moveCrosshair({}))
@@ -179,6 +244,7 @@ test('the stock view credits TradingView and says the prices are simulated', asy
   within(view).getByText('Simulated figures, not real prices.')
   const link = await within(view).findByRole('link', { name: 'https://www.tradingview.com/' })
   expect(link.parentElement!.textContent).toContain('TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc.')
+  await charted()
   expect(vi.mocked(createChart).mock.calls[0][1]).toMatchObject({ layout: { attributionLogo: true } })
 })
 

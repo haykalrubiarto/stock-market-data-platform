@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { HistogramSeries, LineSeries, createChart } from 'lightweight-charts'
-import type { ISeriesApi } from 'lightweight-charts'
+import { HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers } from 'lightweight-charts'
+import type { IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, Time } from 'lightweight-charts'
 import { date, millions, money } from './format.ts'
 import { monthsBefore } from './stocks.ts'
 import type { Price } from './stocks.ts'
@@ -12,8 +12,8 @@ const RANGES = [
   { label: '1Y', name: '1 year', months: 12 },
 ]
 
-/** Needs at least one price. */
-export function PriceChart({ prices }: { prices: Price[] }) {
+/** Needs at least one price. Marks the selected day. */
+export function PriceChart({ prices, selected }: { prices: Price[]; selected: string }) {
   const [months, setMonths] = useState(12)
   const [hovered, setHovered] = useState<Price>()
   const last = prices[prices.length - 1]
@@ -21,8 +21,10 @@ export function PriceChart({ prices }: { prices: Price[] }) {
     const from = monthsBefore(prices[prices.length - 1].day, months)
     return prices.filter(({ day }) => day >= from)
   }, [prices, months])
+  const marked = prices.find(({ day }) => day === selected)
+  const inRange = marked !== undefined && marked.day >= shown[0].day
   const box = useRef<HTMLDivElement>(null)
-  const drawn = useRef<{ line: ISeriesApi<'Line'>; bars: ISeriesApi<'Histogram'>; fit: () => void }>(null)
+  const drawn = useRef<{ line: ISeriesApi<'Line'>; bars: ISeriesApi<'Histogram'>; dot: ISeriesMarkersPluginApi<Time>; level: IPriceLine; fit: () => void }>(null)
 
   useEffect(() => {
     const chart = createChart(box.current!, {
@@ -32,13 +34,14 @@ export function PriceChart({ prices }: { prices: Price[] }) {
       handleScale: false,
       layout: { background: { color: 'transparent' }, textColor: '#d5e0e6', fontFamily: "'Archivo Variable', sans-serif", attributionLogo: true },
       grid: { vertLines: { visible: false }, horzLines: { color: 'rgb(213 224 230 / .12)' } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.28 } },
+      rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.08, bottom: 0.28 } },
       timeScale: { borderVisible: false, lockVisibleTimeRangeOnResize: true },
     })
     const bars = chart.addSeries(HistogramSeries, { priceScaleId: '', color: 'rgb(127 160 180 / .6)', priceLineVisible: false, lastValueVisible: false })
     bars.priceScale().applyOptions({ scaleMargins: { top: 0.78, bottom: 0 } })
-    const line = chart.addSeries(LineSeries, { color: '#ffd3a3', lineWidth: 2, priceLineVisible: false })
-    drawn.current = { line, bars, fit: () => chart.timeScale().fitContent() }
+    const line = chart.addSeries(LineSeries, { color: '#ffd3a3', lineWidth: 2, priceLineVisible: false, lastValueVisible: false })
+    const level = line.createPriceLine({ price: 0, color: '#fff8ef', lineWidth: 1, lineStyle: LineStyle.Dashed })
+    drawn.current = { line, bars, level, dot: createSeriesMarkers(line), fit: () => chart.timeScale().fitContent() }
     chart.subscribeCrosshairMove(({ time }) => setHovered(prices.find(({ day }) => day === time)))
     return () => chart.remove()
   }, [prices])
@@ -50,11 +53,18 @@ export function PriceChart({ prices }: { prices: Price[] }) {
     fit()
   }, [shown])
 
-  const read = hovered ?? last
+  useEffect(() => {
+    const { dot, level } = drawn.current!
+    // A day before the range would be drawn on the range's first day instead.
+    dot.setMarkers(inRange ? [{ time: marked.day, position: 'inBar', shape: 'circle', color: '#fff8ef' }] : [])
+    level.applyOptions({ price: marked?.close ?? 0, lineVisible: inRange, axisLabelVisible: inRange })
+  }, [marked, inRange])
+
+  const read = hovered ?? marked ?? last
   const full = (day: string) => date(day, { year: 'numeric' })
   return (
     <>
-      <fieldset className="day ranges">
+      <fieldset className="ranges">
         <legend className="sr-only">Chart range</legend>
         {RANGES.map(range => (
           <label key={range.label}>
@@ -63,7 +73,7 @@ export function PriceChart({ prices }: { prices: Price[] }) {
           </label>
         ))}
       </fieldset>
-      <p className="readout">{full(read.day)}: closed at <b>{money(read.close)}</b>, <b>{millions(read.volume)}</b> shares traded</p>
+      <p className="readout">{full(read.day)}: closed at <b>{money(read.close)}</b>, <b>{millions(read.volume)}</b> shares traded{read === marked && !inRange && '. This day is before the range shown.'}</p>
       <div className="chart" ref={box} role="img" aria-label={`Closing prices and volumes from ${full(shown[0].day)}, at ${money(shown[0].close)}, to ${full(last.day)}, at ${money(last.close)}`} />
     </>
   )

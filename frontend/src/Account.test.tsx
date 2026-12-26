@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { CityLoader } from './CityLoader.tsx'
-import { answer, latest } from './fake-api.ts'
+import { answer, year } from './fake-api.ts'
 
 // The test browser can't draw, so the city and the chart are replaced.
 vi.mock('./city.ts', () => ({ createCity: vi.fn(async () => ({ setDay: () => {}, visit: () => {} })) }))
@@ -27,7 +27,7 @@ const fetchMock = vi.fn(async (url: string, { method = 'GET', body }: { method?:
   }
   if (!url.startsWith('/api/watchlist')) return answer(url)
   if (!server.user) return Response.json({ detail: 'Log in first.' }, { status: 401 })
-  if (method === 'GET') return Response.json(latest.stocks.filter(({ symbol }) => server.saved.includes(symbol)))
+  if (method === 'GET') return Response.json(year.stocks.filter(({ symbol }) => server.saved.includes(symbol)))
   const symbol = url.split('/')[3]
   server.saved = server.saved.filter(other => other !== symbol)
   if (method === 'PUT') server.saved.push(symbol)

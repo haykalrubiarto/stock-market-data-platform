@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { clearness, monthsBefore, litShare, layouts, fitDistance } from './stocks.ts'
+import { toDays, clearness, monthsBefore, litShare, layouts, fitDistance } from './stocks.ts'
 import type { Layout } from './stocks.ts'
+import { year } from './fake-api.ts'
 import { ROADS } from './town.ts'
 
 test('one plot for each of the 50 stocks', () => {
@@ -20,6 +21,17 @@ test('the sky clears and storms with the market', () => {
   assert.equal(clearness(null), 1)
   assert.equal(clearness(-1.25), 0.5)
   assert.equal(clearness(-2.79), 0)
+})
+
+test('each day gets its prices, sizes and changes from the year', () => {
+  const [first, second] = toDays(year)
+  assert.equal(first.change, null)
+  assert.equal(first.stocks[0].change, null)
+  const [alpha, beta] = second.stocks
+  assert.deepEqual([alpha.symbol, alpha.price, alpha.cap, alpha.volume], ['AAA', 90, 1.8e12, 60e6])
+  assert.ok(Math.abs(alpha.change! + 4) < 1e-9)
+  // The market is weighted by size, so the larger stock counts for more.
+  assert.ok(Math.abs(second.change! - ((alpha.cap + beta.cap) / (93.75 * 20e9 + 51 * 8e9) - 1) * 100) < 1e-9)
 })
 
 test('a range starts on the same date some months earlier', () => {

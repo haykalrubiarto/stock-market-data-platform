@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { MarketDay } from './stocks.ts'
-
-// shortcut: one stormy day picked by hand from the simulated year, until the date slider replaces the switch.
-const STORM = '2026-12-15'
+import { toDays } from './stocks.ts'
+import type { Year } from './stocks.ts'
 
 async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) })
@@ -10,20 +8,8 @@ async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json()
 }
 
-/** The latest day, then a stormy one. */
-export async function loadDays(signal: AbortSignal): Promise<MarketDay[]> {
-  const [latest, storm] = await Promise.all([
-    getJson<MarketDay>('/api/city', signal),
-    getJson<MarketDay>(`/api/city?day=${STORM}`, signal),
-  ])
-  // A building keeps its plot when the day changes, so both days need the same order.
-  const stocks = latest.stocks.map(({ symbol }) => {
-    const stock = storm.stocks.find(other => other.symbol === symbol)
-    if (!stock) throw new Error(`${symbol} has no price on ${storm.day}`)
-    return stock
-  })
-  return [latest, { ...storm, stocks }]
-}
+/** Every trading day of the last year, oldest first. */
+export const loadDays = async (signal: AbortSignal) => toDays(await getJson<Year>('/api/year', signal))
 
 /** The API's answer for a path. No data and no error means it is still loading; a null path asks for nothing. */
 export function useApi<T>(path: string | null) {

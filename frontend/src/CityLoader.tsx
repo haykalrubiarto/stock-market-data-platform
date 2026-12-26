@@ -14,7 +14,7 @@ export function CityLoader() {
       if (stop.signal.aborted) return
       console.error(error)
       setProblem(error.cause === 404
-        ? 'The database has no prices for this day yet.'
+        ? 'The database has no prices yet.'
         : 'The server with the prices isn’t answering. It may still be starting, so try again in a moment.')
     })
     return () => stop.abort()

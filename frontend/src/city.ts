@@ -151,13 +151,13 @@ const TOP_SHAPES = [1, 0, 2, 3, 4, 1, 3, 2, 0, 4, 2, 3]
 const FACADES = ['#d9d0c2', '#a9b3b6', '#c9a98c', '#8d9ca5', '#b98f78']
 
 function facade(rank: number) {
-  const uniforms = { lit: { value: 0 }, glow: { value: 1 }, hover: { value: 0 }, seed: { value: rank * 3.7 } }
+  const uniforms = { lit: { value: 0 }, glow: { value: 1 }, tall: { value: 1 }, hover: { value: 0 }, seed: { value: rank * 3.7 } }
   const material = new THREE.MeshStandardMaterial({ color: FACADES[(rank * 3) % 5], roughness: 0.75 })
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWall;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = uv;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWall;\nuniform float tall;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n// A taller building gets more floors, not taller ones.\nvWall = vec2(uv.x, uv.y < 0. ? uv.y : uv.y * tall);')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec2 vWall;
@@ -223,12 +223,19 @@ function building(stock: Stock, rank: number, height: number) {
       side: THREE.DoubleSide,
     }),
   )
-  sign.position.set(0, height + signWidth * 0.17 + 0.25, 0.6)
+  sign.position.z = 0.6
 
   const group = new THREE.Group()
   group.add(mesh, sign)
   group.userData.rank = rank
-  return { group, height, uniforms }
+  /** Makes the building this many times as tall as it was built, and leaves the sign its own size. */
+  function stretch(tall: number) {
+    group.scale.y = uniforms.tall.value = tall
+    sign.scale.y = 1 / tall
+    sign.position.y = height + (signWidth * 0.17 + 0.25) / tall
+  }
+  stretch(1)
+  return { group, height, uniforms, stretch }
 }
 
 /* ---------- surroundings ---------- */
@@ -293,7 +300,7 @@ export interface City {
   visit: (rank: number | null) => void
 }
 interface Options {
-  days: MarketDay[] // each lists the same stocks in the same order
+  days: MarketDay[] // oldest first; each lists the same stocks in the same order
   calm: boolean
   onHover: (hit: Hit | null) => void
   onPick: (rank: number | null) => void
@@ -353,7 +360,8 @@ export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onP
 
   // Strictly linear, so heights compare honestly. The tallest building of any day is 50 units.
   const unit = 50 / Math.max(...days.flatMap(({ stocks }) => stocks.map(stock => stock.cap)))
-  const buildings = days[0].stocks.map((stock, rank) => building(stock, rank, stock.cap * unit))
+  const built = days[days.length - 1]
+  const buildings = built.stocks.map((stock, rank) => building(stock, rank, stock.cap * unit))
   scene.add(...buildings.map(({ group }) => group))
 
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
@@ -362,7 +370,7 @@ export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onP
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
 
-  let day = days[0], mood = clearness(day.change), visiting: number | null = null, hovered: number | null = null
+  let day = built, mood = clearness(day.change), visiting: number | null = null, hovered: number | null = null
   let yaw = 0, wantedYaw = 0, distance = 0, spread = 0, layout: Layout | undefined
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), wantedEye = new THREE.Vector3(), wantedLook = new THREE.Vector3()
   const offset = new THREE.Vector2(), wantedOffset = new THREE.Vector2()
@@ -377,7 +385,7 @@ export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onP
       wantedOffset.set(0, 0)
       return
     }
-    const { group: { position }, height } = buildings[visiting]
+    const { group: { position, scale } } = buildings[visiting], height = buildings[visiting].height * scale.y
     // Wide: from the street. Narrow: from above, because its short streets stand too close together to see between.
     const [away, up] = layout === 'wide'
       ? [Math.max(15 + height * 1.75, 6.5 / spread), 5 + height * 0.08]
@@ -502,7 +510,7 @@ export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onP
 
     const wantedMood = clearness(day.change)
     if (mood !== wantedMood) {
-      mood = damp(mood, wantedMood, 1.9, dt)
+      mood = damp(mood, wantedMood, 4, dt) // Fast enough for a one-day storm to show while the year plays.
       if (Math.abs(mood - wantedMood) < 0.004) mood = wantedMood
       if (frame % 3 === 0 || mood === wantedMood) paintMood()
     }
@@ -515,16 +523,21 @@ export async function createCity(canvas: HTMLCanvasElement, { days, onHover, onP
     const sinceFlash = (time + 6) % 9
     skyUniforms.flash.value = calm ? 0 : (1 - mood) * smoothstep(sinceFlash, 0, 0.12) * Math.exp(-sinceFlash * 5)
 
-    buildings.forEach(({ group: { position, scale }, height, uniforms }, rank) => {
+    let growing = false
+    buildings.forEach(({ group: { position, scale }, height, uniforms, stretch }, rank) => {
       const stock = day.stocks[rank]
       const rise = calm ? 1 : 1 - 2 ** (-10 * clamp((time - 0.2 - (50 - rank) * 0.018) / 2.2, 0, 1))
-      position.y = GROUND - (1 - rise) * (height + 5)
-      scale.y = damp(scale.y, stock.cap / days[0].stocks[rank].cap, 3, dt)
+      position.y = GROUND - (1 - rise) * (height * scale.y + 5)
+      const tall = stock.cap / built.stocks[rank].cap
+      if (Math.abs(scale.y - tall) > 0.001) {
+        stretch(damp(scale.y, tall, 3, dt))
+        growing = true
+      }
       uniforms.lit.value = damp(uniforms.lit.value, litShare(stock.volume), 2.5, dt)
       uniforms.glow.value = lerp(0.95, 0.62, mood)
       uniforms.hover.value = damp(uniforms.hover.value, rank === hovered ? 1 : 0, 12, dt)
     })
-    if (frame < 4 || time < 4 || mood !== wantedMood) renderer.shadowMap.needsUpdate = true
+    if (frame < 4 || time < 4 || growing || mood !== wantedMood) renderer.shadowMap.needsUpdate = true
 
     headline.material.opacity = damp(headline.material.opacity, visiting === null ? 1 - smoothstep(Math.abs(yaw), 0.12, 0.35) : 0, 6, dt)
     yaw = damp(yaw, wantedYaw, 6, dt)

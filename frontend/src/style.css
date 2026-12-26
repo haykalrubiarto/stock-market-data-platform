@@ -76,16 +76,23 @@ header > * { pointer-events: auto; }
 .retry { min-height: 44px; margin: .25rem .75rem .5rem; padding: 0 1rem; border: 1px solid var(--soft); border-radius: 6px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .retry:hover { background: var(--paper); color: var(--deep); }
 
-.day { display: flex; gap: 1.75rem; padding: 0; border: 0; }
-/* With a stock open, a bright building can stand right behind the switch. */
-header:has(~ .visiting) .day { padding: 0 1rem; border-radius: 6px; background: var(--deep); }
-.day label { position: relative; display: flex; align-items: center; min-height: 44px; cursor: pointer; }
-.day input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.day span { padding: .3rem 0; border-bottom: 2px solid transparent; transition: border-color .2s; }
-.day b { font-weight: 650; }
-.day label:hover span { border-color: rgb(255 248 239 / .45); }
-.day input:checked + span { border-color: currentColor; font-weight: 650; }
-.day input:focus-visible + span { outline: 3px solid var(--sun); outline-offset: 5px; }
+.time { display: flex; align-items: center; gap: .75rem; }
+/* With a stock open, a bright building can stand right behind the slider. */
+header:has(~ .visiting) .time { padding-right: 1rem; border-radius: 6px; background: var(--deep); }
+.time button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+.time button:hover { background: var(--paper); color: var(--deep); }
+.time input { width: clamp(7rem, 12vw, 15rem); height: 44px; margin: 0; cursor: pointer; }
+/* As wide as the longest day, so the slider never moves under the pointer. */
+.time p { min-width: 11.5rem; white-space: nowrap; }
+.time b { font-weight: 650; }
+
+.ranges { display: flex; gap: 1.5rem; padding: 0; border: 0; }
+.ranges label { position: relative; display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.ranges input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ranges span { padding: .3rem 0; border-bottom: 2px solid transparent; transition: border-color .2s; }
+.ranges label:hover span { border-color: rgb(255 248 239 / .45); }
+.ranges input:checked + span { border-color: currentColor; font-weight: 650; }
+.ranges input:focus-visible + span { outline: 3px solid var(--sun); outline-offset: 5px; }
 
 .intro {
   position: fixed;
@@ -131,7 +138,6 @@ footer { position: fixed; inset: auto 0 0; padding: 0 clamp(1rem, 4vw, 3.5rem) 1
 #stock { width: min(34rem, 50vw); }
 .chart-area { min-height: 19.5rem; margin-bottom: 1rem; }
 .chart-area > .retry { margin-inline: 0; }
-.day.ranges { justify-content: flex-start; gap: 1.5rem; }
 .chart { height: 13.5rem; }
 .readout { color: var(--soft); font-size: .9375rem; }
 .readout b { color: var(--paper); }
@@ -193,7 +199,7 @@ dd { font-weight: 600; text-align: right; }
 
 @media (max-width: 1400px) {
   header { grid-template-columns: auto 1fr; row-gap: .25rem; }
-  header .day { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+  header .time { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
   .panel { top: 8.5rem; max-height: calc(100dvh - 12rem); }
 }
 @media (max-width: 760px) {
@@ -202,8 +208,11 @@ dd { font-weight: 600; text-align: right; }
   .search { grid-row: 2; }
   .tools .account { grid-row: 2; }
   .results { width: 100%; }
-  header .day { grid-row: 3; gap: 1rem; font-size: .8125rem; }
-  header:has(~ .visiting) .day { padding: 0 .5rem; }
+  header .time { grid-row: 3; justify-self: stretch; gap: .5rem; font-size: .875rem; }
+  .time input { flex: 1; min-width: 0; }
+  /* On two lines, which leaves the slider wide enough to aim. */
+  .time p { min-width: 5.5rem; line-height: 1.25; }
+  .time b { display: block; }
   .intro { grid-template-columns: 1fr; gap: .5rem; padding-bottom: 4.5rem; }
   .key { font-size: 1.2rem; }
   .panel { inset: auto 1rem 1rem; width: auto; max-height: 52dvh; padding: 1.25rem; }

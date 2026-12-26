@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from psycopg import Connection, DataError, OperationalError
 from psycopg.errors import ForeignKeyViolation
@@ -47,6 +48,7 @@ async def lifespan(_):
 
 
 app = FastAPI(title="Tickertown API", lifespan=lifespan)
+app.add_middleware(GZipMiddleware)
 
 
 def connection():
@@ -55,7 +57,11 @@ def connection():
 
 
 # "function" saves changes before the answer goes out. The default saves after, too late for the browser's next request.
-Database = Annotated[Connection[DictRow], Depends(connection, scope="function")]
+# Requests beyond the pool's size wait outside the worker threads. Inside, they would hold every thread, and the requests
+# that already have a connection could not finish.
+Database = Annotated[
+    Connection[DictRow], Depends(connection, scope="function", max_concurrency=pool.max_size)
+]
 
 
 @app.exception_handler(RequestValidationError)
@@ -88,6 +94,18 @@ class City(BaseModel):
     source: str
     change: float | None  # the whole market's move, weighted by market cap
     stocks: list[Building]
+
+
+class StockYear(Stock):
+    shares: int
+    closes: list[float]
+    volumes: list[int]
+
+
+class Year(BaseModel):
+    source: str
+    days: list[date]
+    stocks: list[StockYear]  # each has one close and one volume for every day
 
 
 class Price(BaseModel):
@@ -140,6 +158,28 @@ def city(db: Database, day: date | None = None) -> City:
     return City(
         day=latest["day"], source=rows[0]["source"], change=change, stocks=[Building(**row) for row in rows]
     )
+
+
+@app.get("/api/year")
+def year(db: Database) -> Year:
+    """The city through its last year, oldest day first. Only days that every stock has; largest stock today first."""
+    rows = db.execute(
+        """WITH listed AS (
+               SELECT * FROM stocks WHERE shares IS NOT NULL AND symbol IN (SELECT symbol FROM daily_prices)
+           ), complete AS (
+               SELECT day FROM daily_prices JOIN listed USING (symbol)
+               WHERE day >= (SELECT max(day) FROM daily_prices) - interval '1 year'
+               GROUP BY day HAVING count(*) = (SELECT count(*) FROM listed)
+           )
+           SELECT symbol, name, source, shares, array_agg(day ORDER BY day) AS days,
+                  array_agg(close::float8 ORDER BY day) AS closes, array_agg(volume ORDER BY day) AS volumes
+           FROM daily_prices JOIN listed USING (symbol) JOIN complete USING (day)
+           GROUP BY symbol, name, source, shares
+           ORDER BY (array_agg(close ORDER BY day DESC))[1] * shares DESC"""
+    ).fetchall()
+    if not rows:
+        raise HTTPException(404, "No prices yet.")
+    return Year(source=rows[0]["source"], days=rows[0]["days"], stocks=[StockYear(**row) for row in rows])
 
 
 @app.get("/api/stocks")

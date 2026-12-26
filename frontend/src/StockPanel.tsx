@@ -44,7 +44,7 @@ export function StockPanel({ symbol, day, account, nameRef, onClose, onLogIn }: 
                 <button className="retry" onClick={retry}>Try again</button>
               </>
             )}
-            {history && (history.prices.length ? <PriceChart prices={history.prices} /> : <p>There are no prices for this stock yet.</p>)}
+            {history && (history.prices.length ? <PriceChart prices={history.prices} selected={day.day} /> : <p>There are no prices for this stock yet.</p>)}
             {!!history?.prices.length && (
               <p className="credit">
                 TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc. <a href="https://www.tradingview.com/">https://www.tradingview.com/</a>
