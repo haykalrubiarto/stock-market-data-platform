@@ -16,6 +16,24 @@ def test_unhealthy_when_the_database_is_unreachable(monkeypatch):
         assert TestClient(main.app).get("/health").status_code == 503
 
 
+def test_one_dead_connection_replaces_the_others_without_testing_each(client, monkeypatch):
+    # A connection that died silently takes seconds to test, so testing several in a row outlasts the visitor.
+    old = [main.pool.getconn() for _ in range(main.pool.max_size)]
+    for conn in old:
+        main.pool.putconn(conn)
+    really_check, tested = ConnectionPool.check_connection, []
+
+    def silent(conn):
+        if conn in old:
+            tested.append(conn)
+            raise psycopg.OperationalError
+        really_check(conn)
+
+    monkeypatch.setattr(ConnectionPool, "check_connection", staticmethod(silent))
+    assert client.get("/health").status_code == 200
+    assert len(tested) == 1
+
+
 def test_healthy_right_after_the_database_drops_every_connection(client):
     assert client.get("/health").status_code == 200
     with psycopg.connect(load.DATABASE_URL, autocommit=True) as conn:

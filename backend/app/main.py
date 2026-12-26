@@ -28,7 +28,7 @@ def check(conn: Connection[DictRow]) -> None:
     try:
         ConnectionPool.check_connection(conn)
     except OperationalError:
-        pool.check()
+        pool.drain()
         raise
 
 

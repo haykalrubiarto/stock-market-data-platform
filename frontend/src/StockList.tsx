@@ -19,7 +19,7 @@ export function StockList({ day, open, noCity, titleRef, onClose, onVisit }: Pro
       <CloseButton label="Close the list" onClick={onClose} />
       <h2 id="list-title" tabIndex={-1} ref={titleRef}>All 50 stocks</h2>
       {source === 'simulated' && <p className="simulated">Simulated figures, not real prices.</p>}
-      {noCity && <p id="no-webgl">Your browser can’t draw the 3D city, so here is everything in it.</p>}
+      {noCity && <p id="no-webgl">The 3D city can’t load, so here is everything in it. Reloading the page may help.</p>}
       <StockTable stocks={stocks} onVisit={onVisit} />
     </aside>
   )

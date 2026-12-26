@@ -90,7 +90,8 @@ def load_simulated(conn, last=None):
     """Add the days that are missing. Every start of the live site runs this, so with nothing to add it stops at once."""
     last = last or date.today() - timedelta(1)
     newest = dict(conn.execute("SELECT symbol, max(day) FROM daily_prices GROUP BY symbol").fetchall())
-    if all(newest.get(symbol, date.min) >= trading_days(last)[-1] for symbol in STOCKS):
+    due = trading_days(last)[-1]
+    if all(newest.get(symbol, date.min) >= due for symbol in STOCKS):
         return
     for symbol, shares, prices in simulate(last):
         save(conn, symbol, shares, [price for price in prices if price[0] > newest.get(symbol, date.min)])

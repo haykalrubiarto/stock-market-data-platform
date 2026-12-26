@@ -19,7 +19,7 @@ COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --locked --no-dev
 COPY backend/app app
 # This Python image ships uncompiled, and compiling on every start takes most of a minute on a tenth of a processor.
-RUN python -m compileall -q /usr/local/lib/python3.12 .venv app
+RUN python -m compileall -q /usr/local/lib .venv app
 ENV PATH=/srv/.venv/bin:$PATH PYTHONUNBUFFERED=1
 # Hand the memory of each password check straight back. Kept per thread, it passed 340 of the free plan's 512 MB.
 ENV MALLOC_MMAP_THRESHOLD_=1048576
