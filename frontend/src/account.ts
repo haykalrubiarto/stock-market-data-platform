@@ -48,7 +48,8 @@ export function useAccount() {
       await loadUser().then(setUser, () => {})
       throw error
     }
-    setUser(await loadUser())
+    // The change itself is made, so trying it again would be wrong: a new username would be taken by then.
+    setUser(await loadUser().catch(() => { throw new Error('That worked, but the page couldn’t refresh. Reload it.') }))
   }
   return { user, act }
 }

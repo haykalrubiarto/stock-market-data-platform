@@ -90,6 +90,17 @@ test('login says so when the server is down', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe('The server isn’t answering. Try again in a moment.')
 })
 
+test('a sign-up that worked says so, even when the page can’t refresh', async () => {
+  openAt('/')
+  await press('Log in')
+  await press('Create an account')
+  await panel('Create an account')
+  fetchMock.mockImplementationOnce(fetchMock.getMockImplementation()!).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  fill('ada', 'correct horse')
+  expect((await screen.findByRole('alert')).textContent).toBe('That worked, but the page couldn’t refresh. Reload it.')
+  expect(server.user?.username).toBe('ada')
+})
+
 test('sign-up warns that a password can’t be reset, and shows a taken username', async () => {
   openAt('/')
   await press('Log in')
