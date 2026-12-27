@@ -21,15 +21,6 @@ CREATE TABLE IF NOT EXISTS users (
     created_at    timestamptz NOT NULL DEFAULT now(),
     expires_at    timestamptz -- only on a demo account
 );
--- Databases made before there were accounts have an email here instead of a username.
-DO $$ BEGIN
-    IF EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'users'::regclass AND attname = 'email') THEN
-        ALTER TABLE users RENAME COLUMN email TO username;
-        ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
-        ALTER TABLE users ADD COLUMN expires_at timestamptz;
-        ALTER INDEX users_email RENAME TO users_username;
-    END IF;
-END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users (lower(username));
 
 -- Only a hash of each session token is kept, so a leaked table logs nobody in.

@@ -258,25 +258,3 @@ def test_demo_accounts_and_sign_ups_are_limited(browser, sql):
     assert count(sql, "users") == 10
     codes = [browser().post("/api/signup", json=GOOD | {"username": f"user{n}"}).status_code for n in range(21)]
     assert codes == [204] * 20 + [429]
-
-
-# ---------- databases made before there were accounts
-
-
-def test_an_older_users_table_is_converted_and_keeps_its_prices(db):
-    load.main()
-    db.execute("""
-        DROP TABLE users CASCADE;
-        CREATE TABLE users (
-            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email text NOT NULL, password_hash text NOT NULL,
-            created_at timestamptz NOT NULL DEFAULT now()
-        );
-        CREATE UNIQUE INDEX users_email ON users (lower(email))
-    """)
-    before = db.execute("SELECT count(*) FROM daily_prices").fetchone()
-    load.main()
-    load.main()
-    db.execute("INSERT INTO users (username, expires_at) VALUES ('Ada', now())")
-    with pytest.raises(psycopg.errors.UniqueViolation):
-        db.execute("INSERT INTO users (username) VALUES ('ada')")
-    assert db.execute("SELECT count(*) FROM daily_prices").fetchone() == before
