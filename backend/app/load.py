@@ -102,7 +102,9 @@ def simulate(last):
 def load_simulated(conn, last=None):
     """Add the days that are missing. Every start of the live site runs this, so with nothing to add it stops at once."""
     last = last or date.today() - timedelta(1)
-    newest = dict(conn.execute("SELECT symbol, max(day) FROM daily_prices GROUP BY symbol").fetchall())
+    newest = dict(conn.execute(
+        "SELECT symbol, max(day) FROM daily_prices JOIN stocks USING (symbol) WHERE shares IS NOT NULL GROUP BY symbol"
+    ).fetchall())
     due = trading_days(last)[-1]
     if all(newest.get(symbol, date.min) >= due for symbol in STOCKS):
         return
@@ -133,7 +135,8 @@ def load_alphavantage(conn, key):
     """Refresh the most out-of-date stocks until the free daily limit is used up."""
     stale = conn.execute(
         """SELECT symbol, shares FROM stocks LEFT JOIN daily_prices USING (symbol)
-           GROUP BY symbol ORDER BY max(day) NULLS FIRST, symbol"""
+           WHERE symbol = ANY(%s) GROUP BY symbol ORDER BY max(day) NULLS FIRST, symbol""",
+        (list(STOCKS),),
     ).fetchall()
     left = DAILY_REQUESTS
     for symbol, shares in stale:
@@ -189,6 +192,8 @@ def main():
                    ON CONFLICT (symbol) DO UPDATE SET name = excluded.name""",
                 [(symbol, name, source) for symbol, name in STOCKS.items()],
             )
+        # A ticker taken off the list gets no new prices. Without a share count, the city and the risk stop waiting for it.
+        conn.execute("UPDATE stocks SET shares = NULL WHERE symbol <> ALL(%s)", (list(STOCKS),))
         conn.commit()
         conn.execute(take_turn)
         if source == "simulated":

@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from conftest import LAST
 
-from app import load
+from app import load, main
 
 
 def table(db):
@@ -34,6 +34,31 @@ def test_a_restart_only_adds_the_missing_days_and_keeps_accounts(db, monkeypatch
     monkeypatch.setattr(load, "simulate", lambda last: pytest.fail("nothing is missing"))
     load.main()
     assert db.execute("SELECT username, symbol FROM users JOIN watchlist_items ON id = user_id").fetchall() == [("Ada", "AAPL")]
+
+
+def test_a_removed_ticker_does_not_hold_the_others_back(db, client, monkeypatch):
+    def load_without_ibm():
+        with monkeypatch.context() as patch:
+            patch.setattr(load, "STOCKS", {symbol: name for symbol, name in load.STOCKS.items() if symbol != "IBM"})
+            load.main()
+
+    load.main()
+    main.signups.used.clear()
+    client.post("/api/signup", json={"username": "Ada", "password": "correct horse"})
+    for symbol in ("AAPL", "IBM"):
+        client.put(f"/api/watchlist/{symbol}")
+    db.execute("DELETE FROM daily_prices WHERE day > '2026-12-01'")
+    load_without_ibm()
+    year, risk = client.get("/api/year").json(), client.get("/api/risk").json()
+    client.cookies.clear()
+    latest = str(load.trading_days(date.today() - timedelta(1))[-1])
+    assert len(year["stocks"]) == 49 and year["days"][-1] == latest
+    assert risk["symbols"] == ["AAPL"] and risk["days"][-1]["day"] == latest
+
+    load.main()
+    load_without_ibm()
+    load.main()  # put back on the same day, when no prices are missing
+    assert len(client.get("/api/year").json()["stocks"]) == 50
 
 
 def test_two_copies_starting_together_both_succeed(db):

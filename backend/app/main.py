@@ -442,7 +442,7 @@ def risk(db: Database, user: UserId) -> RiskYear:
     rows = db.execute(
         """WITH held AS (
                SELECT symbol, amount, source FROM watchlist_items JOIN stocks USING (symbol)
-               WHERE user_id = %s AND amount > 0 AND symbol IN (SELECT symbol FROM daily_prices)
+               WHERE user_id = %s AND amount > 0 AND shares IS NOT NULL AND symbol IN (SELECT symbol FROM daily_prices)
            ), complete AS (
                SELECT day FROM daily_prices JOIN held USING (symbol)
                -- One year to show, and another for its first day to look back on.
