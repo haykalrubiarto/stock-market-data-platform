@@ -12,10 +12,9 @@ const METHODS = [
 ] as const
 const WIDTH = 400, HEIGHT = 150, TOP = 8
 
-/** What the holdings could lose in a day, after the selected day. Make a new one when the amounts change. */
-export function RiskPanel({ day }: { day: string }) {
+/** What the holdings could lose in a day, after the selected day. Make a new one when the amounts change; the level is kept outside, to outlast it. */
+export function RiskPanel({ day, level, onLevel }: { day: string; level: Level; onLevel: (level: Level) => void }) {
   const { data, error, retry } = useApi<RiskYear>('/api/risk')
-  const [level, setLevel] = useState<Level>('95')
   const [hovered, setHovered] = useState<RiskDay>()
   if (data?.symbols.length === 0) return null
 
@@ -33,7 +32,7 @@ export function RiskPanel({ day }: { day: string }) {
             <legend className="sr-only">Confidence level</legend>
             {(['95', '99'] as const).map(choice => (
               <label key={choice}>
-                <input type="radio" name="level" checked={level === choice} onChange={() => setLevel(choice)} />
+                <input type="radio" name="level" checked={level === choice} onChange={() => onLevel(choice)} />
                 <span>{choice}%</span>
               </label>
             ))}

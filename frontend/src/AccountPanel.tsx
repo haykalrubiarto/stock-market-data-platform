@@ -7,7 +7,7 @@ import { RiskPanel } from './RiskPanel.tsx'
 import { StockTable } from './StockTable.tsx'
 import { useChange } from './account.ts'
 import type { Account } from './account.ts'
-import type { MarketDay } from './stocks.ts'
+import type { Level, MarketDay } from './stocks.ts'
 
 interface Props {
   account: Account
@@ -21,6 +21,7 @@ interface Props {
 /** The watchlist, or the way to get one. */
 export function AccountPanel({ account: { user, act }, day, titleRef, onClose, onVisit, onLoggedIn }: Props) {
   const [joining, setJoining] = useState(false)
+  const [level, setLevel] = useState<Level>('95')
   const { problem, run } = useChange()
   const focusTitle = () => titleRef.current?.focus({ preventScroll: true })
   const priced = day.stocks.filter(({ symbol }) => user?.watchlist.some(saved => saved.symbol === symbol))
@@ -44,7 +45,7 @@ export function AccountPanel({ account: { user, act }, day, titleRef, onClose, o
             <StockTable stocks={priced} onVisit={onVisit} held={symbol => <AmountInput stock={user.watchlist.find(saved => saved.symbol === symbol)!} act={act} />} />
           )}
           {unpriced.length > 0 && <p className="empty">No prices on this day: {unpriced.map(({ symbol }) => symbol).join(', ')}.</p>}
-          {user.watchlist.length > 0 && <RiskPanel day={day.day} key={user.watchlist.map(({ symbol, amount }) => `${symbol} ${amount}`).join()} />}
+          {user.watchlist.length > 0 && <RiskPanel day={day.day} level={level} onLevel={setLevel} key={user.watchlist.map(({ symbol, amount }) => `${symbol} ${amount}`).join()} />}
           <div className="who">
             <p>{user.expires_at ? 'Demo account. It’s deleted after a day, and logging out ends it for good.' : <>Logged in as <b>{user.username}</b></>}</p>
             <button className="retry" onClick={logOut}>Log out</button>
