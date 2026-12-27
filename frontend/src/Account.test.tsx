@@ -177,6 +177,20 @@ test('an amount is saved on Enter, a refused one shows why, and the risk is work
   expect((await box()).value).toBe('2500')
 })
 
+test('an amount can’t be changed again until it is saved, so no change gets lost', async () => {
+  server = { user: { username: 'ada', expires_at: null }, saved: ['AAA'], amounts: {} }
+  openAt('/')
+  await press('Watchlist')
+  const box = await screen.findByLabelText<HTMLInputElement>('Dollars of AAA you hold')
+  let save = () => {}
+  fetchMock.mockImplementationOnce(() => new Promise(done => { save = () => done(new Response(null, { status: 204 })) }))
+  fireEvent.change(box, { target: { value: '2000' } })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(box.readOnly).toBe(true))
+  save()
+  await waitFor(() => expect(box.readOnly).toBe(false))
+})
+
 test('the risk follows the day and the level, and counts the losses that passed it', async () => {
   server = { user: { username: 'ada', expires_at: null }, saved: ['AAA', 'BBB'], amounts: {} }
   openAt('/?day=2026-12-23')
