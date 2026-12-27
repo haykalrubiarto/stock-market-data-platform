@@ -1,6 +1,8 @@
 import math
 import random
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from threading import Event
 
 import pytest
 from conftest import LAST
@@ -11,7 +13,7 @@ from app import load, main, risk
 
 def test_the_tail_is_averaged_with_part_of_a_day():
     days = [[-n] for n in range(1, 251)]
-    found = risk.worst(days, 0.01)
+    [found] = risk.worst(days, [0.01])
     assert found.var == 248
     assert found.es == pytest.approx((250 + 249 + 248 / 2) / 2.5)
 
@@ -20,21 +22,21 @@ def test_parts_add_up_and_a_hedge_counts_against_the_risk():
     rng = random.Random(1)
     days = [[move, -move / 2] for move in (rng.gauss(0, 10) for _ in range(250))]
     for method in (risk.historical, risk.weighted):
-        found = method(days, 0.05)
+        [found] = method(days, [0.05])
         assert sum(found.parts) == pytest.approx(found.es) and found.es > found.var > 0
         assert found.parts[0] > 0 > found.parts[1]
 
 
 def test_too_few_days_is_an_error_and_prices_that_never_move_are_not():
     with pytest.raises(ValueError):
-        risk.historical([[1.0]] * 50, 0.01)
-    assert risk.weighted([[0.0]] * 100, 0.01) == risk.Risk(0, 0, [0])
+        risk.historical([[1.0]] * 50, [0.01])
+    assert risk.weighted([[0.0]] * 100, [0.01]) == [risk.Risk(0, 0, [0])]
 
 
 def test_only_the_weighted_method_reacts_to_a_storm():
     rng = random.Random(2)
     days = [[rng.gauss(0, 1)] for _ in range(240)] + [[rng.gauss(0, 4)] for _ in range(10)]
-    assert risk.weighted(days, 0.05).var > 1.5 * risk.historical(days, 0.05).var
+    assert risk.weighted(days, [0.05])[0].var > 1.5 * risk.historical(days, [0.05])[0].var
 
 
 @pytest.mark.parametrize("amounts, follows", [([1000], [1.2]), ([5000, 2000, 500], [0.6, 1.1, 1.5])])
@@ -50,10 +52,10 @@ def test_the_exact_answer_matches_a_million_simulated_days(amounts, follows):
                     amount * math.expm1(follow * (load.DRIFT + a * shock) + b * e)
                     for amount, follow, e in zip(amounts, follows, own)
                 )])
-    for tail in (0.05, 0.01):
-        found, truth = risk.exact(amounts, follows, load.DRIFT, swing, load.OWN_SWING, tail), risk.worst(days, tail)
+    tails = (0.05, 0.01)
+    for tail, truth in zip(tails, risk.worst(days, tails)):
+        found = risk.exact(amounts, follows, load.DRIFT, swing, load.OWN_SWING, tail)
         assert found.var == pytest.approx(truth.var, rel=0.01) and found.es == pytest.approx(truth.es, rel=0.01)
-        assert sum(found.parts) == pytest.approx(found.es)
 
 
 # ---------- the API
@@ -84,6 +86,29 @@ def test_risk_scales_with_the_amount_and_skips_what_is_not_held(ada):  # noqa: F
     for method in ("historical", "weighted", "exact"):
         assert large[method]["99"]["var"] == pytest.approx(3 * small["days"][-1][method]["99"]["var"])
         assert large[method]["99"]["var"] > large[method]["95"]["var"] > 0
+    assert [method for method in ("historical", "weighted", "exact") if "parts" in large[method]["99"]] == ["weighted"]
+
+
+def test_risks_take_turns_and_leave_the_rest_of_the_site_free(ada, api, monkeypatch):  # noqa: F811
+    ada.put("/api/watchlist/AAPL")
+    running, most, started, finish = [], [], Event(), Event()
+
+    def slow_market(count):
+        running.append(count)
+        most.append(len(running))
+        started.set()
+        finish.wait(5)
+        running.pop()
+        return load.market(count)
+
+    monkeypatch.setattr(main, "market", slow_market)
+    mine = {"Cookie": f"session={ada.cookies['session']}"}
+    with ThreadPoolExecutor(8) as visitors:  # more than there are database connections
+        risks = [visitors.submit(api.get, "/api/risk", headers=mine) for _ in range(8)]
+        assert started.wait(5)
+        assert api.get("/api/year").status_code == 200 and not any(risk.done() for risk in risks)
+        finish.set()
+    assert {risk.result().status_code for risk in risks} == {200} and most == [1] * 8
 
 
 def test_each_day_uses_only_the_past(ada, sql):  # noqa: F811

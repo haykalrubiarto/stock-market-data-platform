@@ -34,17 +34,19 @@ export interface History {
 }
 // What /api/risk returns, in dollars.
 export type Level = '95' | '99'
-export interface Risk {
+export interface Loss {
   var: number
   es: number
+}
+export interface Risk extends Loss {
   parts: number[] // what each stock adds to the es
 }
 export interface RiskDay {
   day: string
   loss: number | null // on the next trading day, none on the last day
-  historical: Record<Level, Risk>
+  historical: Record<Level, Loss>
   weighted: Record<Level, Risk>
-  exact: Record<Level, Risk> | null // only for simulated prices
+  exact: Record<Level, Loss> | null // only for simulated prices
 }
 export interface RiskYear {
   symbols: string[] // the order of every "parts"

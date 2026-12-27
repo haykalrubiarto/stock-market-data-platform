@@ -84,7 +84,7 @@ def real(task):
     _, gains = real_days()
     found = []
     for n in range(WINDOW, len(gains)):
-        risk = METHODS[method](gains[n - WINDOW:n], TAILS[tail])
+        [risk] = METHODS[method](gains[n - WINDOW:n], [TAILS[tail]])
         found.append((-sum(gains[n]), risk.var, risk.es))
     return found
 
@@ -123,9 +123,10 @@ def simulated(seed):
     breaches = dict.fromkeys([*METHODS, "exact", "too low"], 0)
     for n in range(WINDOW, 2 * WINDOW):
         loss = -sum(gains[n])
-        for tail, size in TAILS.items():
+        found = {method: work(gains[n - WINDOW:n], TAILS.values()) for method, work in METHODS.items()}
+        for at, (tail, size) in enumerate(TAILS.items()):
             truth = exact(AMOUNTS, follows, DRIFT, days[n][0], OWN_SWING, size).var
-            guesses = {method: work(gains[n - WINDOW:n], size).var for method, work in METHODS.items()}
+            guesses = {method: risks[at].var for method, risks in found.items()}
             for method, guess in guesses.items():
                 errors[method, tail] += abs(guess / truth - 1) / WINDOW
                 bias[method, tail] += (guess / truth - 1) / WINDOW

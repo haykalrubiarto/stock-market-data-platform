@@ -18,7 +18,7 @@ from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddle
 
 from app.accounts import Limit, hasher, is_password, token_hash
 from app.load import DATABASE_URL, DRIFT, OWN_SWING, market, trading_days, traits
-from app.risk import MIN_DAYS, WINDOW, Risk, exact, historical, weighted
+from app.risk import MIN_DAYS, WINDOW, Loss, Risk, exact, historical, weighted
 
 # On unless switched off, so a live site can't forget it. Compose switches it off: Safari drops such cookies over http.
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE") != "false"
@@ -420,9 +420,9 @@ TAILS = {"95": 0.05, "99": 0.01}
 class RiskDay(BaseModel):
     day: date
     loss: float | None  # what the holdings lost on the next trading day; none on the last day
-    historical: dict[str, Risk]  # by confidence level
+    historical: dict[str, Loss]  # by confidence level
     weighted: dict[str, Risk]
-    exact: dict[str, Risk] | None  # only for simulated prices
+    exact: dict[str, Loss] | None  # only for simulated prices
 
 
 class RiskYear(BaseModel):
@@ -430,7 +430,13 @@ class RiskYear(BaseModel):
     days: list[RiskDay]
 
 
-@app.get("/api/risk")
+def turn():
+    yield
+
+
+# One at a time: the work can fill the whole processor for seconds, and the rest of the site has to answer meanwhile.
+# Listed on the route, so that it comes before the database: those who wait hold no connection.
+@app.get("/api/risk", dependencies=[Depends(turn, scope="function", max_concurrency=1)])
 def risk(db: Database, user: UserId) -> RiskYear:
     """What your holdings could lose in one day, worked out after each day of the last year from the prices up to then."""
     rows = db.execute(
@@ -469,8 +475,8 @@ def risk(db: Database, user: UserId) -> RiskYear:
         result.append(RiskDay(
             day=days[n],
             loss=-sum(gains[n]) if n < len(gains) else None,
-            historical={level: historical(past, tail) for level, tail in TAILS.items()},
-            weighted={level: weighted(past, tail) for level, tail in TAILS.items()},
+            historical=dict(zip(TAILS, historical(past, TAILS.values()))),
+            weighted=dict(zip(TAILS, weighted(past, TAILS.values()))),
             exact=swing and {
                 level: exact(amounts, follows, DRIFT, swing, OWN_SWING, tail) for level, tail in TAILS.items()
             },
