@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field, SecretStr
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 
 from app.accounts import Limit, hasher, is_password, token_hash
-from app.load import DATABASE_URL
+from app.load import DATABASE_URL, DRIFT, OWN_SWING, market, trading_days, traits
+from app.risk import MIN_DAYS, WINDOW, Risk, exact, historical, weighted
 
 # On unless switched off, so a live site can't forget it. Compose switches it off: Safari drops such cookies over http.
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE") != "false"
@@ -343,7 +344,7 @@ def start_demo(db: Database, address: Address, response: Response) -> None:
     ).fetchone()
     assert row
     db.execute(
-        "INSERT INTO watchlist_items (user_id, symbol) SELECT %s, symbol FROM stocks WHERE symbol = ANY(%s)",
+        "INSERT INTO watchlist_items (user_id, symbol, amount) SELECT %s, symbol, 2000 FROM stocks WHERE symbol = ANY(%s)",
         (row["id"], DEMO_STOCKS),
     )
     start_session(db, response, row["id"], DEMO)
@@ -365,15 +366,23 @@ def me(visitor: Visitor) -> User | None:
 # ---------- watchlist
 
 
+class Holding(Stock):
+    amount: float  # dollars
+
+
+class Amount(BaseModel):
+    amount: float = Field(ge=0, le=1_000_000_000, allow_inf_nan=False)
+
+
 @app.get("/api/watchlist")
-def watchlist(db: Database, user: UserId) -> list[Stock]:
+def watchlist(db: Database, user: UserId) -> list[Holding]:
     """The stocks on your watchlist, newest first."""
     rows = db.execute(
-        """SELECT symbol, name FROM watchlist_items JOIN stocks USING (symbol)
+        """SELECT symbol, name, amount FROM watchlist_items JOIN stocks USING (symbol)
            WHERE user_id = %s ORDER BY added_at DESC, symbol""",
         (user,),
     ).fetchall()
-    return [Stock(**row) for row in rows]
+    return [Holding(**row) for row in rows]
 
 
 @app.put("/api/watchlist/{symbol}", status_code=204)
@@ -391,6 +400,82 @@ def watch(db: Database, user: UserId, symbol: str) -> None:
 @app.delete("/api/watchlist/{symbol}", status_code=204)
 def unwatch(db: Database, user: UserId, symbol: str) -> None:
     db.execute("DELETE FROM watchlist_items WHERE user_id = %s AND symbol = upper(%s)", (user, symbol))
+
+
+@app.patch("/api/watchlist/{symbol}", status_code=204)
+def hold(db: Database, user: UserId, symbol: str, new: Amount) -> None:
+    """Set how many dollars of a stock on your watchlist you hold."""
+    changed = db.execute(
+        "UPDATE watchlist_items SET amount = %s WHERE user_id = %s AND symbol = upper(%s)", (new.amount, user, symbol)
+    )
+    if not changed.rowcount:
+        raise HTTPException(404, "Not on your watchlist.")
+
+
+# ---------- risk
+
+TAILS = {"95": 0.05, "99": 0.01}
+
+
+class RiskDay(BaseModel):
+    day: date
+    loss: float | None  # what the holdings lost on the next trading day; none on the last day
+    historical: dict[str, Risk]  # by confidence level
+    weighted: dict[str, Risk]
+    exact: dict[str, Risk] | None  # only for simulated prices
+
+
+class RiskYear(BaseModel):
+    symbols: list[str]  # the order of every "parts"
+    days: list[RiskDay]
+
+
+@app.get("/api/risk")
+def risk(db: Database, user: UserId) -> RiskYear:
+    """What your holdings could lose in one day, worked out after each day of the last year from the prices up to then."""
+    rows = db.execute(
+        """WITH held AS (
+               SELECT symbol, amount, source FROM watchlist_items JOIN stocks USING (symbol)
+               WHERE user_id = %s AND amount > 0 AND symbol IN (SELECT symbol FROM daily_prices)
+           ), complete AS (
+               SELECT day FROM daily_prices JOIN held USING (symbol)
+               -- One year to show, and another for its first day to look back on.
+               WHERE day >= (SELECT max(day) FROM daily_prices) - interval '2 years'
+               GROUP BY day HAVING count(*) = (SELECT count(*) FROM held)
+           )
+           SELECT symbol, amount::float8, source, array_agg(day ORDER BY day) AS days,
+                  array_agg(close::float8 ORDER BY day) AS closes
+           FROM daily_prices JOIN held USING (symbol) JOIN complete USING (day)
+           GROUP BY symbol, amount, source ORDER BY amount DESC, symbol""",
+        (user,),
+    ).fetchall()
+    if not rows:
+        return RiskYear(symbols=[], days=[])
+    days, amounts = rows[0]["days"], [row["amount"] for row in rows]
+    # Today's amounts put through each past day, one row per day.
+    gains = list(zip(*(
+        [row["amount"] * (after / before - 1) for before, after in zip(row["closes"], row["closes"][1:])] for row in rows
+    )))
+    swings = {}
+    if rows[0]["source"] == "simulated":
+        # The swing that was already set for the day after each day.
+        dates = trading_days(days[-1])
+        swings = dict(zip(dates, [swing for swing, _ in market(len(dates) + 1)][1:]))
+    follows = [traits(row["symbol"])[1] for row in rows]
+    result = []
+    for n in range(max(MIN_DAYS, len(days) - WINDOW), len(days)):
+        past = gains[max(0, n - WINDOW):n]
+        swing = swings.get(days[n])
+        result.append(RiskDay(
+            day=days[n],
+            loss=-sum(gains[n]) if n < len(gains) else None,
+            historical={level: historical(past, tail) for level, tail in TAILS.items()},
+            weighted={level: weighted(past, tail) for level, tail in TAILS.items()},
+            exact=swing and {
+                level: exact(amounts, follows, DRIFT, swing, OWN_SWING, tail) for level, tail in TAILS.items()
+            },
+        ))
+    return RiskYear(symbols=[row["symbol"] for row in rows], days=result)
 
 
 # ---------- the page

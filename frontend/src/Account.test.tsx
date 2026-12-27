@@ -8,7 +8,7 @@ vi.mock('./city.ts', () => ({ createCity: vi.fn(async () => ({ setDay: () => {},
 vi.mock('./PriceChart.tsx', () => ({ PriceChart: () => null }))
 
 /** What the server remembers, shared by every page load in a test. */
-let server: { user: { username: string; expires_at: string | null } | null; saved: string[]; refuse?: [number, string] }
+let server: { user: { username: string; expires_at: string | null } | null; saved: string[]; amounts: Record<string, number>; refuse?: [number, string] }
 const fetchMock = vi.fn(async (url: string, { method = 'GET', body }: { method?: string; body?: string } = {}) => {
   const done = () => new Response(null, { status: 204 })
   if (method !== 'GET' && server.refuse) return Response.json({ detail: server.refuse[1] }, { status: server.refuse[0] })
@@ -18,7 +18,7 @@ const fetchMock = vi.fn(async (url: string, { method = 'GET', body }: { method?:
     return done()
   }
   if (url === '/api/demo') {
-    server = { user: { username: 'demo-1', expires_at: '2026-12-27T00:00:00Z' }, saved: ['BBB'] }
+    server = { user: { username: 'demo-1', expires_at: '2026-12-27T00:00:00Z' }, saved: ['BBB'], amounts: {} }
     return done()
   }
   if (url === '/api/logout') {
@@ -27,15 +27,19 @@ const fetchMock = vi.fn(async (url: string, { method = 'GET', body }: { method?:
   }
   if (!url.startsWith('/api/watchlist')) return answer(url)
   if (!server.user) return Response.json({ detail: 'Log in first.' }, { status: 401 })
-  if (method === 'GET') return Response.json(year.stocks.filter(({ symbol }) => server.saved.includes(symbol)))
+  if (method === 'GET') return Response.json(year.stocks.filter(({ symbol }) => server.saved.includes(symbol)).map(({ symbol, name }) => ({ symbol, name, amount: server.amounts[symbol] ?? 1000 })))
   const symbol = url.split('/')[3]
+  if (method === 'PATCH') {
+    server.amounts[symbol] = JSON.parse(body!).amount
+    return done()
+  }
   server.saved = server.saved.filter(other => other !== symbol)
   if (method === 'PUT') server.saved.push(symbol)
   return done()
 })
 
 beforeEach(() => {
-  server = { user: null, saved: [] }
+  server = { user: null, saved: [], amounts: {} }
   fetchMock.mockClear()
   vi.stubGlobal('fetch', fetchMock)
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
@@ -110,7 +114,7 @@ test('a stock is added and removed from its page, and is still there after a ref
   openAt('/stocks/AAA')
   await button('Remove from watchlist')
   await press('Watchlist')
-  expect(within(await panel('Your watchlist')).getByRole('row', { name: /AAA/ }).textContent).toBe('AAA$100.00+1.50%$2.00T')
+  expect(within(await panel('Your watchlist')).getByRole('row', { name: /AAA/ }).textContent).toBe('AAA$100.00+1.50%')
   await press('AAA, Alpha')
   await press('Remove from watchlist')
   await button('Add to watchlist')
@@ -146,4 +150,46 @@ test('the demo opens a filled watchlist, and logging out leaves it', async () =>
   await press('Log out')
   await panel('Log in')
   await waitFor(() => expect(screen.queryByRole('row', { name: /BBB/ })).toBeNull())
+})
+
+test('an amount is saved on Enter, a refused one shows why, and the risk is worked out again', async () => {
+  server = { user: { username: 'ada', expires_at: null }, saved: ['AAA'], amounts: {} }
+  openAt('/')
+  await press('Watchlist')
+  const box = () => screen.findByLabelText<HTMLInputElement>('Dollars of AAA you hold')
+  const asked = () => fetchMock.mock.calls.filter(([url]) => url === '/api/risk').length
+  expect((await box()).value).toBe('1000')
+  await screen.findByText(/1 day in 20/)
+  expect(asked()).toBe(1)
+
+  server.refuse = [401, 'Log in first.']
+  fireEvent.change(await box(), { target: { value: '2500' } })
+  fireEvent.keyDown(await box(), { key: 'Enter' })
+  expect((await screen.findByRole('alert')).textContent).toBe('Log in first.')
+  expect((await box()).value).toBe('2500')
+
+  server.refuse = undefined
+  fireEvent.blur(await box())
+  await waitFor(() => expect(server.amounts).toEqual({ AAA: 2500 }))
+  await waitFor(() => expect(asked()).toBe(2))
+  fireEvent.change(await box(), { target: { value: '' } })
+  fireEvent.blur(await box())
+  expect((await box()).value).toBe('2500')
+})
+
+test('the risk follows the day and the level, and counts the losses that passed it', async () => {
+  server = { user: { username: 'ada', expires_at: null }, saved: ['AAA', 'BBB'], amounts: {} }
+  openAt('/?day=2026-12-23')
+  await press('Watchlist')
+  await screen.findByText(/After Dec 23, about 1 day in 20/)
+  expect(screen.getByRole('row', { name: /^Weighted/ }).textContent).toBe('Weighted$18$23-10%')
+  screen.getByText('1 of 2 days')
+  screen.getByText('80%')
+  fireEvent.click(screen.getByLabelText('99%'))
+  expect(screen.getByRole('row', { name: /^Weighted/ }).textContent).toBe('Weighted$27$36-10%')
+  screen.getByText('0 of 2 days')
+  cleanup()
+  openAt('/?day=2026-12-14')
+  await press('Watchlist')
+  await screen.findByText(/Move the slider to Dec 15, 2026 or later/)
 })

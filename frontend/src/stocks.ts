@@ -32,6 +32,24 @@ export interface History {
   source: string
   prices: Price[] // oldest first
 }
+// What /api/risk returns, in dollars.
+export type Level = '95' | '99'
+export interface Risk {
+  var: number
+  es: number
+  parts: number[] // what each stock adds to the es
+}
+export interface RiskDay {
+  day: string
+  loss: number | null // on the next trading day, none on the last day
+  historical: Record<Level, Risk>
+  weighted: Record<Level, Risk>
+  exact: Record<Level, Risk> | null // only for simulated prices
+}
+export interface RiskYear {
+  symbols: string[] // the order of every "parts"
+  days: RiskDay[]
+}
 /** Every day lists the same stocks in the same order, because a building keeps its plot. */
 export function toDays({ source, days, stocks }: Year): MarketDay[] {
   const worth = (at: number) => stocks.reduce((sum, { shares, closes }) => sum + shares * closes[at], 0)

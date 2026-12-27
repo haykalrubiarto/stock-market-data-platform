@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { RefObject } from 'react'
+import { AmountInput } from './AmountInput.tsx'
 import { CloseButton } from './CloseButton.tsx'
 import { LoginForm } from './LoginForm.tsx'
+import { RiskPanel } from './RiskPanel.tsx'
 import { StockTable } from './StockTable.tsx'
 import { useChange } from './account.ts'
 import type { Account } from './account.ts'
@@ -38,8 +40,11 @@ export function AccountPanel({ account: { user, act }, day, titleRef, onClose, o
         <>
           {day.source === 'simulated' && <p className="simulated">Simulated figures, not real prices.</p>}
           {user.watchlist.length === 0 && <p className="empty">Nothing here yet. Open a stock and choose “Add to watchlist”.</p>}
-          {priced.length > 0 && <StockTable stocks={priced} onVisit={onVisit} />}
+          {priced.length > 0 && (
+            <StockTable stocks={priced} onVisit={onVisit} held={symbol => <AmountInput stock={user.watchlist.find(saved => saved.symbol === symbol)!} act={act} />} />
+          )}
           {unpriced.length > 0 && <p className="empty">No prices on this day: {unpriced.map(({ symbol }) => symbol).join(', ')}.</p>}
+          {user.watchlist.length > 0 && <RiskPanel day={day.day} key={user.watchlist.map(({ symbol, amount }) => `${symbol} ${amount}`).join()} />}
           <div className="who">
             <p>{user.expires_at ? 'Demo account. It’s deleted after a day, and logging out ends it for good.' : <>Logged in as <b>{user.username}</b></>}</p>
             <button className="retry" onClick={logOut}>Log out</button>

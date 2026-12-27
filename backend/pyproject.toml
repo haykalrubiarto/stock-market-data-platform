@@ -20,7 +20,7 @@ line-length = 120
 extend-ignore = ["SIM905"]  # the holiday list in load.py reads better as a block of dates
 
 [tool.mypy]
-files = ["app", "tests"]
+files = ["app", "tests", "backtest.py"]
 
 [dependency-groups]
 dev = [

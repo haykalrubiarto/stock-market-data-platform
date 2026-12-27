@@ -28,7 +28,11 @@ test('a visitor explores the city and keeps a watchlist', async ({ page }) => {
   await page.reload()
   await page.getByRole('button', { name: 'Watchlist', exact: true }).click()
   const watchlist = page.getByRole('complementary', { name: 'Your watchlist' })
-  await expect(watchlist.getByText('MSFT')).toBeVisible()
+  await expect(watchlist.getByRole('button', { name: /^MSFT/ })).toBeVisible()
+  await watchlist.getByLabel('Dollars of MSFT you hold').fill('5000')
+  await watchlist.getByLabel('Dollars of MSFT you hold').press('Enter')
+  await expect(watchlist.getByRole('row', { name: /^True risk/ })).toBeVisible()
+  await expect(watchlist.getByRole('listitem').first()).toContainText('MSFT')
 
   await watchlist.getByRole('button', { name: 'Log out' }).click()
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
