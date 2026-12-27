@@ -1,32 +1,23 @@
 # Tickertown
 
-The stock market as a 3D city: a building's height is the company's market cap, its lit windows are trading volume, and the sky follows the market's day.
+A market risk engine that can be marked against the truth, inside a stock market you can explore as a 3D city.
+
+It estimates how much your own watchlist could lose in a day, as Value at Risk (VaR) and Expected Shortfall. The live market is simulated by this project, so the true risk is known, and every estimate is shown next to the right answer. Real markets never allow that.
 
 **See it live: https://tickertown-c527.onrender.com** (after a quiet spell, the first visit takes about a minute to wake it up)
 
-![The city through December 2026: sunshine, then a storm on the 15th when the market fell 2.79%, clearing again by the 24th. Then a flight to NVIDIA's building, with its price chart beside it.](docs/city.avif)
+![The city at sunset with the risk panel open. A table compares two VaR estimates, $263 and $239, with the true risk of $258. Below it, a chart shows a year of daily losses against them.](docs/risk.webp)
 
-The prices are simulated: the companies are real, but none of the figures are.
+**What it found:**
 
-Drag the slider to any trading day of the last year, or press play to watch the city grow, shrink, clear and storm.
+- **A perfect VaR model fails the Basel backtest about one year in ten,** and a model that is 20% too low passes about one year in eight. That comes from 1,000 simulated years where the true risk is known.
+- **On 21 years of real prices, reacting to volatility matters.** Volatility-weighted simulation passed all four Kupiec and Christoffersen tests. Plain historical simulation failed all four.
 
-Search for a stock or pick a building to see its price chart. Each stock has its own address, such as `/stocks/AAPL`.
+The method, the full results and their limits are in [Is the risk right?](#is-the-risk-right) below.
 
-Log in with a username and password to keep a watchlist, or choose "Try the demo" for your own temporary account. Passwords are hashed with Argon2, and there is no email, so a forgotten password can't be reset.
-
-## How it works
-
-![The browser talks over HTTPS to one Docker container on Render. In it, FastAPI serves the page and the API, and a price loader runs at every start. Both use a PostgreSQL database on Neon, which holds the prices, accounts and watchlists.](docs/how-it-works.svg)
-
-- `frontend/`: React, TypeScript, Vite and Three.js. The page asks the API for the whole year at once, so moving through the days needs no more requests.
-- `backend/`: FastAPI and PostgreSQL. It also holds the loader, which simulates a year of daily prices.
-- `Dockerfile`: builds the page, then puts it in the same image as the API.
-
-GitHub Actions checks the types and code style and runs all the tests on every push. The backend tests use a real PostgreSQL database, and a browser test visits the same image that goes live.
+To try it, open the live site, choose "Log in", then "Try the demo", and change how much of each stock you hold.
 
 ## Is the risk right?
-
-<img src="docs/risk.png" width="448" alt="The watchlist panel. Each stock has a box for the dollars held. Below, a table compares two estimates of the risk with the true risk, and a chart shows a year of daily losses against them.">
 
 Say how much of each stock you hold, and the watchlist shows how much it could lose in one day: Value at Risk (the loss that should be passed on only 5% or 1% of days) and Expected Shortfall (the average loss on those days). It uses two methods. *Historical simulation* assumes tomorrow is like any day of the past year. *Weighted* resizes those days to how rough the market is now (Hull and White, 1998).
 
@@ -55,6 +46,31 @@ A p-value below 0.05 means the result is unlikely to be luck. Historical simulat
 Limits: this is one portfolio of five companies that did well enough to be picked today. The real prices come from Yahoo Finance, which revises them slightly over time. The simulated market has no sudden crashes beyond its own rules, so real errors can be larger.
 
 To run it again, from `backend/`: `uv run python backtest.py`. It takes about a minute.
+
+## The city
+
+The stock market as a 3D city: a building's height is the company's market cap, its lit windows are trading volume, and the sky follows the market's day.
+
+![The city through December 2026: sunshine, then a storm on the 15th when the market fell 2.79%, clearing again by the 24th. Then a flight to NVIDIA's building, with its price chart beside it.](docs/city.avif)
+
+The prices are simulated: the companies are real, but none of the figures are.
+
+Drag the slider to any trading day of the last year, or press play to watch the city grow, shrink, clear and storm.
+
+Search for a stock or pick a building to see its price chart. Each stock has its own address, such as `/stocks/AAPL`.
+
+Log in with a username and password to keep a watchlist, or choose "Try the demo" for your own temporary account. Passwords are hashed with Argon2, and there is no email, so a forgotten password can't be reset.
+
+## How it works
+
+![The browser talks over HTTPS to one Docker container on Render. In it, FastAPI serves the page and the API, and a price loader runs at every start. Both use a PostgreSQL database on Neon, which holds the prices, accounts and watchlists.](docs/how-it-works.svg)
+
+- `frontend/`: React, TypeScript, Vite and Three.js. The page asks the API for the whole year at once, so moving through the days needs no more requests.
+- `backend/`: FastAPI and PostgreSQL. It also holds the loader, which simulates a year of daily prices.
+- `backend/app/risk.py`: the VaR and Expected Shortfall calculations. `backend/backtest.py` tests them.
+- `Dockerfile`: builds the page, then puts it in the same image as the API.
+
+GitHub Actions checks the types and code style and runs all the tests on every push. The backend tests use a real PostgreSQL database, and a browser test visits the same image that goes live.
 
 ## Run everything in Docker
 
