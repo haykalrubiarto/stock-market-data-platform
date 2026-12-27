@@ -63,23 +63,36 @@ def trading_days(last):
     return [day for day in days if day.weekday() < 5 and day not in HOLIDAYS]
 
 
+DRIFT = 0.0006  # the market's average daily move
+OWN_SWING = 0.011  # how far a stock moves by itself on a typical day
+
+
+def market(count):
+    """Yield (swing, move) for each day: how far the market was likely to move, and how far it did."""
+    rng, swing = random.Random("market"), 0.008
+    for _ in range(count):
+        move = rng.gauss(DRIFT, swing)
+        yield swing, move
+        # Big days follow big days, as in real markets.
+        swing = 0.0012 + 0.7 * swing + 0.2 * abs(move)
+
+
+def traits(symbol):
+    """A stock's starting price, how strongly it follows the market, its turnover, and the dice for its days."""
+    rng = random.Random(symbol)
+    return rng.uniform(40, 600), rng.uniform(0.5, 1.6), rng.uniform(0.002, 0.012), rng
+
+
 def simulate(last):
     """Yield (symbol, shares, prices). Fixed seeds: a later run gives the same days again, and then the new ones."""
     days = trading_days(last)
-    rng, swing, market = random.Random("market"), 0.008, []
-    for _ in days:
-        move = rng.gauss(0.0006, swing)
-        # Big days follow big days, as in real markets.
-        swing = 0.0012 + 0.7 * swing + 0.2 * abs(move)
-        market.append(move)
+    moves = [move for _, move in market(len(days))]
     for rank, symbol in enumerate(STOCKS):
-        rng = random.Random(symbol)
-        price = rng.uniform(40, 600)
+        price, follows, turnover, rng = traits(symbol)
         shares = round(5.2e12 / (1 + 0.42 * rank) / price)
-        follows, turnover = rng.uniform(0.5, 1.6), rng.uniform(0.002, 0.012)
         prices = []
-        for day, move in zip(days, market):
-            change = follows * move + rng.gauss(0, 0.011)
+        for day, move in zip(days, moves):
+            change = follows * move + rng.gauss(0, OWN_SWING)
             price *= math.exp(change)
             traded = shares * turnover * math.exp(rng.gauss(0, 0.25)) * (1 + 15 * abs(change))
             prices.append((day, round(price, 2), round(traded)))

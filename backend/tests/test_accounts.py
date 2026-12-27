@@ -207,7 +207,7 @@ def test_adding_twice_keeps_one_entry_and_it_survives_a_new_login(ada, browser, 
     ada.post("/api/logout")
     ada.post("/api/login", json=GOOD)
     assert ada.get("/api/watchlist").json() == [
-        {"symbol": "BRK.B", "name": "Berkshire Hathaway"}, {"symbol": "AAPL", "name": "Apple"}
+        {"symbol": "BRK.B", "name": "Berkshire Hathaway", "amount": 1000}, {"symbol": "AAPL", "name": "Apple", "amount": 1000}
     ]
     assert [ada.delete("/api/watchlist/aapl").status_code for _ in range(2)] == [204] * 2
     assert watched(ada) == ["BRK.B"]

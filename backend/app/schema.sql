@@ -45,3 +45,6 @@ CREATE TABLE IF NOT EXISTS watchlist_items (
     added_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, symbol)
 );
+-- Dollars held, for working out the risk. Watchlists made before this get the same starting amount as new stocks.
+ALTER TABLE watchlist_items ADD COLUMN IF NOT EXISTS amount numeric(12, 2) NOT NULL DEFAULT 1000
+    CHECK (amount BETWEEN 0 AND 1000000000);
