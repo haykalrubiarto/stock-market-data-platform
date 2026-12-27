@@ -92,20 +92,6 @@ class Stock(BaseModel):
     name: str
 
 
-class Building(Stock):
-    price: float
-    change: float | None  # percent since the previous trading day; none on a stock's first day
-    cap: float
-    volume: int
-
-
-class City(BaseModel):
-    day: date
-    source: str
-    change: float | None  # the whole market's move, weighted by market cap
-    stocks: list[Building]
-
-
 class StockYear(Stock):
     shares: int
     closes: list[float]
@@ -144,36 +130,6 @@ def health() -> dict[str, str]:
     except OperationalError:
         raise HTTPException(503, "Database unavailable.")
     return {"status": "ok"}
-
-
-@app.get("/api/city")
-def city(db: Database, day: date | None = None) -> City:
-    """Every stock at the close of one day, largest first. A weekend or holiday gives the trading day before it."""
-    # Real prices arrive a few stocks at a time, so stop at the last day that every stock has reached.
-    latest = db.execute(
-        """SELECT max(day) AS day FROM daily_prices
-           WHERE day <= least(%s::date, (SELECT min(last) FROM (SELECT max(day) AS last FROM daily_prices GROUP BY symbol) AS ends))""",
-        (day,),
-    ).fetchone()
-    if not latest or not latest["day"]:
-        raise HTTPException(404, "No prices for that day.")
-    rows = db.execute(
-        """SELECT symbol, name, source, today.close AS price, volume, (today.close / before.close - 1) * 100 AS change,
-                  today.close * shares AS cap, before.close * shares AS cap_before
-           FROM daily_prices AS today JOIN stocks USING (symbol)
-           LEFT JOIN LATERAL (
-               SELECT close FROM daily_prices WHERE symbol = today.symbol AND day < today.day ORDER BY day DESC LIMIT 1
-           ) AS before ON true
-           WHERE day = %s AND shares IS NOT NULL ORDER BY cap DESC""",
-        (latest["day"],),
-    ).fetchall()
-    if not rows:
-        raise HTTPException(404, "No market caps for that day.")
-    moved = [row for row in rows if row["cap_before"]]
-    change = (sum(row["cap"] for row in moved) / sum(row["cap_before"] for row in moved) - 1) * 100 if moved else None
-    return City(
-        day=latest["day"], source=rows[0]["source"], change=change, stocks=[Building(**row) for row in rows]
-    )
 
 
 @app.get("/api/year")
