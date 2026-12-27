@@ -67,9 +67,9 @@ DRIFT = 0.0006  # the market's average daily move
 OWN_SWING = 0.011  # how far a stock moves by itself on a typical day
 
 
-def market(count):
+def market(count, seed="market"):
     """Yield (swing, move) for each day: how far the market was likely to move, and how far it did."""
-    rng, swing = random.Random("market"), 0.008
+    rng, swing = random.Random(seed), 0.008
     for _ in range(count):
         move = rng.gauss(DRIFT, swing)
         yield swing, move

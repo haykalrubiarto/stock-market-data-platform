@@ -24,6 +24,36 @@ Log in with a username and password to keep a watchlist, or choose "Try the demo
 
 GitHub Actions checks the types and code style and runs all the tests on every push. The backend tests use a real PostgreSQL database, and a browser test visits the same image that goes live.
 
+## Is the risk right?
+
+The API works out how much a watchlist could lose in one day: Value at Risk (the loss that should be passed on only 5% or 1% of days) and Expected Shortfall (the average loss on those days). It uses two methods. *Historical simulation* assumes tomorrow is like any day of the past year. *Weighted* resizes those days to how rough the market is now (Hull and White, 1998).
+
+**In simulated markets, the true risk is known.** This project wrote the market, so it can calculate the right answer and mark each estimate against it. In 1,000 simulated years of 250 days:
+
+| 99% VaR from | Average error | Breaches a year | Years that pass the Basel test |
+|---|---|---|---|
+| Historical simulation | 19.5% | 3.15 | 80.5% |
+| Weighted | 17.1% | 2.99 | 86.9% |
+| The exact answer | 0% | 2.47 | 89.9% |
+| The exact answer, less 20% | 20% | 7.67 | 12.5% |
+
+The Basel rules raise no concern at up to four breaches in 250 days. So **a perfect model fails that test about one year in ten**, and a model that is 20% too low passes about one year in eight. One year of breaches says less about a model than it seems to.
+
+**On real prices, only the weighted method holds up.** Over 5,279 trading days from December 2005 to December 2026, with $2,000 in each of the demo's five stocks:
+
+| Method | VaR | Breaches | Expected | Right number? (Kupiec p) | Independent? (Christoffersen p) |
+|---|---|---|---|---|---|
+| Historical simulation | 95% | 304 | 264 | 0.013 | <0.001 |
+| Weighted | 95% | 272 | 264 | 0.613 | 0.281 |
+| Historical simulation | 99% | 76 | 53 | 0.003 | 0.029 |
+| Weighted | 99% | 66 | 53 | 0.079 | 0.267 |
+
+A p-value below 0.05 means the result is unlikely to be luck. Historical simulation fails every test: it is breached too often, and its breaches come in clusters.
+
+Limits: this is one portfolio of five companies that did well enough to be picked today. The real prices come from Yahoo Finance, which revises them slightly over time. The simulated market has no sudden crashes beyond its own rules, so real errors can be larger.
+
+To run it again, from `backend/`: `uv run python backtest.py`. It takes about a minute.
+
 ## Run everything in Docker
 
 ```bash
