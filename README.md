@@ -26,7 +26,9 @@ GitHub Actions checks the types and code style and runs all the tests on every p
 
 ## Is the risk right?
 
-The API works out how much a watchlist could lose in one day: Value at Risk (the loss that should be passed on only 5% or 1% of days) and Expected Shortfall (the average loss on those days). It uses two methods. *Historical simulation* assumes tomorrow is like any day of the past year. *Weighted* resizes those days to how rough the market is now (Hull and White, 1998).
+<img src="docs/risk.png" width="448" alt="The watchlist panel. Each stock has a box for the dollars held. Below, a table compares two estimates of the risk with the true risk, and a chart shows a year of daily losses against them.">
+
+Say how much of each stock you hold, and the watchlist shows how much it could lose in one day: Value at Risk (the loss that should be passed on only 5% or 1% of days) and Expected Shortfall (the average loss on those days). It uses two methods. *Historical simulation* assumes tomorrow is like any day of the past year. *Weighted* resizes those days to how rough the market is now (Hull and White, 1998).
 
 **In simulated markets, the true risk is known.** This project wrote the market, so it can calculate the right answer and mark each estimate against it. In 1,000 simulated years of 250 days:
 

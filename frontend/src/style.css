@@ -168,6 +168,33 @@ dd { font-weight: 600; text-align: right; }
 .who b { color: var(--paper); }
 .who .retry { flex: none; }
 
+#account { width: min(28rem, calc(100vw - 2rem)); }
+#account td input { width: 7rem; padding: 0 .5rem; text-align: right; appearance: textfield; }
+#account td input::-webkit-inner-spin-button { appearance: none; }
+#account td { padding-block: .2rem; }
+
+.risk { --weighted: #d08438; --historical: #4a98d8; min-height: 32rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgb(213 224 230 / .2); }
+.risk h3 { font-size: 1.2rem; font-weight: 700; line-height: 1.25; }
+.risk h4 { margin-top: 1.25rem; font-size: 1rem; font-weight: 650; }
+.risk .stocks tbody th { padding: .5rem 0; border-top: 1px solid rgb(213 224 230 / .15); color: inherit; }
+.risk .stocks i { display: inline-block; width: 1rem; height: 3px; margin-right: .5rem; border-radius: 2px; vertical-align: middle; background: var(--paper); }
+.risk .stocks i.weighted, .sources i { background: var(--weighted); }
+.risk .stocks i.historical { background: var(--historical); }
+.risk figure { margin-top: 1rem; }
+.risk svg { display: block; width: 100%; border-bottom: 1px solid rgb(213 224 230 / .35); touch-action: pan-y; }
+.risk polyline { fill: none; stroke: var(--paper); stroke-width: 2; stroke-linejoin: round; }
+.risk polyline.weighted { stroke: var(--weighted); }
+.risk polyline.historical { stroke: var(--historical); }
+.risk .lost { fill: rgb(127 160 180 / .45); }
+.risk .passed { fill: #ff7d66; }
+.risk .marked { fill: rgb(255 248 239 / .35); }
+.risk i.passed { display: inline-block; width: .5rem; height: .8rem; margin-right: .3rem; vertical-align: -.1rem; background: #ff7d66; }
+.ends { display: flex; justify-content: space-between; margin-top: .3rem; color: var(--soft); font-size: .8125rem; }
+.sources { padding: 0; list-style: none; }
+.sources li { display: grid; grid-template-columns: 4rem 1fr 3rem; align-items: center; min-height: 1.9rem; }
+.sources i { height: .6rem; border-radius: 0 4px 4px 0; }
+.sources b { font-weight: 600; text-align: right; }
+
 #account form { display: grid; margin-top: 1rem; }
 #account label { margin: .75rem 0 .35rem; font-weight: 600; }
 #account input { width: 100%; min-height: 44px; padding: 0 1rem; border: 1px solid rgb(213 224 230 / .55); border-radius: 6px; background: none; color: inherit; font: inherit; }

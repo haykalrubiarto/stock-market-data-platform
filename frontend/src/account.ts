@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { Stock } from './stocks.ts'
 
+export interface Holding extends Pick<Stock, 'symbol' | 'name'> {
+  amount: number // dollars
+}
+
 export interface User {
   username: string
   expires_at: string | null // only on a demo account
-  watchlist: Pick<Stock, 'symbol' | 'name'>[]
+  watchlist: Holding[]
 }
 
 /** Every message it throws can be shown to the visitor. */

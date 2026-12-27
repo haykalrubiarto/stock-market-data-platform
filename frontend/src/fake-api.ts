@@ -1,4 +1,4 @@
-import type { History, Year } from './stocks.ts'
+import type { History, RiskYear, Year } from './stocks.ts'
 
 // The storm is on the second of these four days.
 export const year: Year = {
@@ -15,11 +15,23 @@ export const history: History = {
   prices: Array.from({ length: 358 }, (_, i) => ({ day: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), close: 50 + i, volume: (i + 1) * 1e6 })),
 }
 
+const estimate = (at95: number) => ({ 95: { var: at95, es: at95 * 1.25, parts: [at95, at95 / 4] }, 99: { var: at95 * 1.5, es: at95 * 2, parts: [at95, at95] } })
+// The first day of the year has too little history. The loss after the 23rd passes the weighted 95% VaR, but not the 99%.
+export const risk: RiskYear = {
+  symbols: ['AAA', 'BBB'],
+  days: [
+    { day: '2026-12-15', loss: -30, historical: estimate(24), weighted: estimate(16), exact: estimate(20) },
+    { day: '2026-12-23', loss: 25, historical: estimate(24), weighted: estimate(18), exact: estimate(20) },
+    { day: '2026-12-24', loss: null, historical: estimate(24), weighted: estimate(22), exact: estimate(20) },
+  ],
+}
+
 /** Answers every address the page asks for, the way the real API does. */
 export async function answer(url: string) {
   const { pathname, searchParams } = new URL(url, 'http://localhost')
   if (pathname === '/api/me') return Response.json(null)
   if (pathname === '/api/year') return Response.json(year)
+  if (pathname === '/api/risk') return Response.json(risk)
   if (pathname === '/api/stocks') {
     const q = searchParams.get('q')!.toLowerCase()
     return Response.json(year.stocks.filter(({ symbol, name }) => symbol.toLowerCase().startsWith(q) || name.toLowerCase().includes(q)).map(({ symbol, name }) => ({ symbol, name })))
