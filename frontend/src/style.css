@@ -1,4 +1,11 @@
 @import '@fontsource-variable/archivo/wdth.css';
+/* The headline is drawn on a canvas, where Safari only gives wide letters to a font that is always wide. */
+@font-face {
+  font-family: 'Archivo Wide';
+  src: url('@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-stretch: 125%;
+}
 
 :root {
   --deep: #0d2236;

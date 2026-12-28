@@ -4,6 +4,7 @@ import { toDays, clearness, monthsBefore, litShare, layouts, fitDistance } from 
 import type { Layout } from './stocks.ts'
 import { year } from './fake-api.ts'
 import { ROADS } from './town.ts'
+import { MATERIAL_OF } from './towers.ts'
 
 test('one plot for each of the 50 stocks', () => {
   for (const plots of Object.values(layouts)) assert.equal(plots.filter(Boolean).length, 50)
@@ -63,4 +64,12 @@ test('no road runs through a building', () => {
       assert.ok(!passes || Math.abs(across - at) > (width + size) / 2, `${name} road at ${at}`)
     }
   }
+})
+
+test('buildings next to each other are made of different materials', () => {
+  assert.equal(MATERIAL_OF.length, 50)
+  for (const plots of Object.values(layouts)) plots.forEach((a, i) => plots.slice(i + 1).forEach((b, j) => {
+    const near = Math.hypot((a.x - b.x) / 9, (a.z - b.z) / 14) < 1.35
+    assert.ok(!near || MATERIAL_OF[i] !== MATERIAL_OF[i + 1 + j], `ranks ${i} and ${i + 1 + j}`)
+  }))
 })

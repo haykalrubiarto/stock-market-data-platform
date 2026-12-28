@@ -3,10 +3,10 @@ import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Layout, Plot } from './stocks.ts'
 
-export const GROUND = 1.2
-const EDGE = 130
-// Building floors are 0.92 units tall. At a real 3.8 m per floor, one unit is about 4.1 m.
-const METRE = 0.92 / 3.8
+export const GROUND = 0.8
+const EDGE = 140
+// Twice as large as the buildings' floors ask for, or nobody would see the cars.
+const METRE = 0.17
 const { lerp } = THREE.MathUtils
 
 // Seeded so the city looks the same on every visit.
@@ -53,17 +53,18 @@ const box = (w: number, h: number, d: number, hex: string, x?: number, y?: numbe
 type Point = [number, number]
 const outline = (points: Point[]) => new THREE.Shape(points.map(p => new THREE.Vector2(...p)))
 
+// Three uneven clumps read as a tree from any distance; the trunk is hidden in the shade below.
 function treeModel() {
-  // Shared vertices give smooth, leafy shading instead of facets.
-  const crown = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('normal').deleteAttribute('uv'))
-  const at = crown.attributes.position, v = new THREE.Vector3()
-  for (let i = 0; i < at.count; i++) {
-    v.fromBufferAttribute(at, i)
-    v.multiplyScalar(0.94 + 0.13 * Math.sin(v.x * 4 + v.y * 3) * Math.cos(v.z * 4 - v.y * 3))
-    at.setXYZ(i, v.x, v.y, v.z)
+  const clump = (size: number, x: number, y: number, z: number, light: string, big = false) => {
+    const leaves = mergeVertices(new THREE.IcosahedronGeometry(size, big ? 1 : 0).deleteAttribute('normal').deleteAttribute('uv')), at = leaves.attributes.position
+    for (let i = 0; i < at.count; i++) {
+      const k = 0.78 + 0.44 * Math.abs(Math.sin(at.getX(i) * 9 + i * 2.1) * Math.cos(at.getZ(i) * 7 + i))
+      at.setXYZ(i, at.getX(i) * k, at.getY(i) * k * 1.05, at.getZ(i) * k)
+    }
+    leaves.computeVertexNormals()
+    return part(leaves, light, x, y, z)
   }
-  crown.computeVertexNormals()
-  return mergeGeometries([part(crown, '#fff', 0, 1.65, 0), part(new THREE.CylinderGeometry(0.12, 0.18, 1.1, 6), '#b98a68', 0, 0.5, 0)])
+  return mergeGeometries([clump(0.62, 0, 1.15, 0, '#fff', true), clump(0.46, 0.42, 0.85, 0.16, '#c9c9c9'), clump(0.44, -0.36, 0.8, -0.22, '#b4b4b4'), part(new THREE.CylinderGeometry(0.06, 0.09, 0.7, 5), '#4a4038', 0, 0.3, 0)])
 }
 
 // An ordinary family car, in metres: 4.6 long, 1.85 wide, 1.5 tall.
@@ -83,7 +84,7 @@ const carLightsModel = () => mergeGeometries([0.65, -0.65].flatMap(z => [
 // Headlight glow on the road: bright at the bumper, black (so invisible when added) at the edges.
 function beamModel() {
   const beam = new THREE.BufferGeometry()
-  beam.setAttribute('position', new THREE.Float32BufferAttribute([0.57, 0.03, 0.28, 0.57, 0.03, 0, 0.57, 0.03, -0.28, 3, 0.03, 0.75, 3, 0.03, 0, 3, 0.03, -0.75], 3))
+  beam.setAttribute('position', new THREE.Float32BufferAttribute([2.4, 0.3, 1, 2.4, 0.3, 0, 2.4, 0.3, -1, 16, 0.3, 3.2, 16, 0.3, 0, 16, 0.3, -3.2].map(n => n * METRE), 3))
   beam.setAttribute('color', new THREE.Float32BufferAttribute([0, 0, 0, 1.3, 1, 0.6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 3))
   return beam.setIndex([0, 3, 1, 1, 3, 4, 1, 4, 5, 1, 5, 2])
 }
@@ -134,7 +135,7 @@ function planeModel() {
     hull,
     part(new THREE.SphereGeometry(0.5, 16, 12).scale(1.05, 0.5, 1.06), '#18242e', 5.72, 0.3, 0),
     upright([[-4.6, 0.6], [-6.5, 3.5], [-7.6, 3.5], [-7, 0.6]], 0.16, '#1f6f86', 0),
-    upright([[-5.55, 2.05], [-6.17, 3], [-7.46, 3], [-7.27, 2.05]], 0.18, '#ffd3a3', 0),
+    upright([[-5.55, 2.05], [-6.17, 3], [-7.46, 3], [-7.27, 2.05]], 0.18, '#fbf8f2', 0),
     ...sides.flatMap(side => [
       slab([[2.1, side * 0.5], [-1.9, side * 8.6], [-2.9, side * 8.6], [-1.5, side * 2.6], [-1.6, side * 0.5]], 0.16, '#d5dce0', -0.28),
       slab([[-1.5, side * 2.6], [-2.35, side * 6.2], [-2.62, side * 6.2], [-1.85, side * 2.6]], 0.08, '#8f9ba2', -0.3),
@@ -184,11 +185,13 @@ export function createTown() {
   }
 
   const flat = (hex: string, lift: number) => ({ material: new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95 }), lift })
-  const PAVING = flat('#b5a896', 0.02), KERB = flat('#cfc5b6', 0.04), ASPHALT = flat('#5f666b', 0.06)
+  const PAVING = flat('#b5a896', 0.015), KERB = flat('#cfc5b6', 0.025), ASPHALT = flat('#565d62', 0.035)
   const tile = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
   const surfaces = new THREE.Group()
-  const land = new THREE.Mesh(new THREE.BoxGeometry(EDGE * 2, GROUND * 2, 1), new THREE.MeshStandardMaterial({ color: '#717d4e', roughness: 1 }))
+  const land = new THREE.Mesh(new THREE.BoxGeometry(EDGE * 2, GROUND * 2, 1), new THREE.MeshStandardMaterial({ color: '#66714a', roughness: 1 }))
   const quay = new THREE.Mesh(new THREE.BoxGeometry(EDGE * 2, GROUND * 2 + 0.1, 0.7), new THREE.MeshStandardMaterial({ color: '#cfc5b6', roughness: 0.9 }))
+  const pier = quay.clone()
+  group.add(pier)
   land.receiveShadow = quay.receiveShadow = true
   group.add(land, quay, surfaces)
   const lay = ({ material, lift }: ReturnType<typeof flat>, x: number, z: number, width: number, depth: number) => {
@@ -199,15 +202,15 @@ export function createTown() {
     surfaces.add(mesh)
   }
 
-  const paint = crowd(tile, new THREE.MeshStandardMaterial({ color: '#f1e9d8', roughness: 0.9 }), 700)
-  const trees = crowd(treeModel(), solid({ roughness: 1 }), 1100)
+  const paint = crowd(tile, new THREE.MeshStandardMaterial({ color: '#f1e9d8', roughness: 0.9 }), 3000)
+  const trees = crowd(treeModel(), solid({ roughness: 1 }), 3600)
   trees.castShadow = true
-  const lamps = crowd(lampModel(), solid(), 220)
-  const bulbs = crowd(new THREE.BoxGeometry(0.24, 0.12, 0.42).translate(0, 2.05, 0.66), new THREE.MeshBasicMaterial(), 220)
-  const pools = crowd(new THREE.PlaneGeometry(7.5, 7.5).rotateX(-Math.PI / 2).translate(0, 0.09, 0.8), added({ map: glowTexture() }), 220)
-  const cars = crowd(carModel(), solid({ roughness: 0.35, metalness: 0.15 }), 320)
-  const carLights = crowd(carLightsModel(), new THREE.MeshBasicMaterial({ vertexColors: true }), 320)
-  const beams = crowd(beamModel(), added({ vertexColors: true }), 320)
+  const lamps = crowd(lampModel(), solid(), 520)
+  const bulbs = crowd(new THREE.BoxGeometry(0.24, 0.12, 0.42).translate(0, 2.05, 0.66), new THREE.MeshBasicMaterial(), 520)
+  const pools = crowd(new THREE.PlaneGeometry(7.5, 7.5).rotateX(-Math.PI / 2).translate(0, 0.16, 0.8), added({ map: glowTexture() }), 520)
+  const cars = crowd(carModel(), solid({ roughness: 0.35, metalness: 0.15 }), 900)
+  const carLights = crowd(carLightsModel(), new THREE.MeshBasicMaterial({ vertexColors: true }), 900)
+  const beams = crowd(beamModel(), added({ vertexColors: true }), 900)
   // Lights sit exactly where their lamp or car is, so they share its positions.
   bulbs.instanceMatrix = pools.instanceMatrix = lamps.instanceMatrix
   carLights.instanceMatrix = beams.instanceMatrix = cars.instanceMatrix
@@ -223,8 +226,7 @@ export function createTown() {
     cabin,
     new THREE.Mesh(model.lights, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })),
   )
-  // The model is 14.5 units long; a jumbo jet is about 70 m.
-  plane.scale.setScalar(70 * METRE / 14.5)
+  plane.scale.setScalar(0.95)
   group.add(plane)
 
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3(), tint = new THREE.Color()
@@ -234,25 +236,22 @@ export function createTown() {
   let traffic: { road: Road; from: number; straight: number; radius: number; lap: number; speed: number; start: number; share: number }[] = []
   let sky = 66, shore = 0
 
-  function arrange(layout: Layout, plots: Plot[], back: number, front: number) {
+  function arrange(layout: Layout, plots: Plot[], halves: number[], back: number, front: number) {
     const roads = ROADS[layout].map(road => road.axis === 'x'
       ? { from: -EDGE, to: EDGE, ...road }
       : { from: back, to: ROADS[layout][0].at - ROADS[layout][0].width / 2, ...road })
     const point = (road: Road, along: number, across: number) => road.axis === 'x' ? [along, road.at + across] : [road.at + across, along]
     // Level flight in the strip of sky between the menu and the headline, well above every tower.
-    sky = layout === 'wide' ? 72 : 75.5
+    sky = layout === 'wide' ? 65.5 : 75.5
     shore = back
 
     land.scale.z = front - back
     land.position.z = (front + back) / 2
     quay.position.z = front
+    pier.position.z = back
     surfaces.clear()
     const halfCity = Math.max(...plots.map(plot => Math.abs(plot.x) + plot.width / 2)) + 1.2
-    const streets = [...new Set(plots.map(plot => plot.z))]
-    for (const z of streets) {
-      const depth = plots.find(plot => plot.z === z)!.width + 1.8
-      lay(PAVING, 0, z, halfCity * 2, depth)
-    }
+    for (const z of new Set(plots.map(plot => plot.z))) lay(PAVING, 0, z, halfCity * 2, plots.find(plot => plot.z === z)!.width + 1.8)
     lay(PAVING, 0, front - 1.3, EDGE * 2, 2)
     for (const { axis, at, width, from, to } of roads) {
       const middle = (from + to) / 2, length = to - from
@@ -264,44 +263,46 @@ export function createTown() {
 
     // Lane dashes and a few zebra crossings on the waterfront.
     let marks = 0
-    for (const road of roads) for (let s = road.from + 1.5; s < road.to - 1; s += 3) {
+    for (const road of roads) for (let s = road.from + 1.5; s < road.to - 1; s += 2.4) {
       const [x, z] = point(road, s, 0)
-      place(paint, marks++, x, GROUND + 0.075, z, road.axis === 'x' ? 0 : Math.PI / 2, 1.3, 1, 0.1)
+      place(paint, marks++, x, GROUND + 0.045, z, road.axis === 'x' ? 0 : Math.PI / 2, 1, 1, 0.08)
     }
-    for (const x of layout === 'wide' ? [-52, -17, 17, 52] : [-14, 14]) for (let i = 0; i < 5; i++) {
-      place(paint, marks++, x, GROUND + 0.078, roads[0].at + (i - 2) * 0.6, 0, 1.1, 1, 0.3)
+    for (const x of layout === 'wide' ? [-52, -17, 17, 52] : [-14, 14]) for (let i = 0; i < 9; i++) {
+      place(paint, marks++, x, GROUND + 0.046, roads[0].at + (i - 4) * 0.32, 0, 0.7, 1, 0.15)
     }
     paint.count = marks
 
     let lit = 0
-    for (const road of roads) for (let s = road.from + 4, side = 1; s < road.to - 2; s += 7.5, side = -side) {
+    for (const road of roads) for (let s = road.from + 4, side = 1; s < road.to - 2; s += 6.5, side = -side) {
       const [x, z] = point(road, s, side * (road.width / 2 + 0.25))
       const turn = (road.axis === 'x' ? 0 : Math.PI / 2) + (side > 0 ? Math.PI : 0)
-      place(lamps, lit++, x, GROUND, z, turn, 1)
+      place(lamps, lit++, x, GROUND, z, turn, 0.62)
     }
+    for (let x = -EDGE + 1; x < EDGE; x += 6.5) place(lamps, lit++, x, GROUND, front - 1.7, 0, 0.62)
     lamps.count = bulbs.count = pools.count = lit
 
     let grown = 0
     const plant = (x: number, z: number, size: number) => {
       if (grown === trees.instanceMatrix.count) return
-      const tall = random() < 0.25 ? 1.45 : between(0.9, 1.15)
-      place(trees, grown, x, GROUND, z, random() * 6.3, size * (tall > 1.3 ? 0.75 : 1), size * tall)
-      trees.setColorAt(grown++, random() < 0.07 ? tint.setHSL(0.09, 0.5, 0.3) : tint.setHSL(between(0.2, 0.32), between(0.28, 0.42), between(0.17, 0.29)))
+      place(trees, grown, x, GROUND, z, random() * 6.3, size * between(0.85, 1.15), size * between(0.85, 1.3))
+      trees.setColorAt(grown++, tint.setHSL(between(0.22, 0.31), between(0.27, 0.41), between(0.15, 0.27)))
     }
-    for (let x = -EDGE + 1; x < EDGE; x += between(1.7, 2.6)) plant(x, front - 3.4 + between(-0.4, 0.4), between(0.42, 0.66))
-    for (const road of roads.slice(1)) for (let s = road.from + 2; s < road.to - 2; s += between(3.4, 5.5)) {
-      const [x, z] = point(road, s, (random() < 0.5 ? 1 : -1) * (road.width / 2 + 0.85))
-      if (plots.every(plot => Math.max(Math.abs(plot.x - x), Math.abs(plot.z - z)) > plot.width / 2 + 0.3)) plant(x, z, between(0.38, 0.55))
+    const nearRoad = (x: number, z: number, room: number) => roads.some(road => {
+      const [along, across] = road.axis === 'x' ? [x, z] : [z, x]
+      return along > road.from - room && along < road.to + room && Math.abs(across - road.at) < road.width / 2 + room
+    })
+    const nearTower = (x: number, z: number, room: number) => plots.some((plot, i) => Math.max(Math.abs(plot.x - x), Math.abs(plot.z - z)) < halves[i] + room)
+    // Rows along both shores and the avenues.
+    for (const row of [front - 3.2, front - 4.3, back + 1.4]) for (let x = -EDGE + 1; x < EDGE; x += between(1.3, 2)) plant(x, row + between(-0.15, 0.15), between(0.55, 0.8))
+    for (const road of roads) for (const side of [1, -1]) for (let s = road.from + 1; s < road.to - 1; s += between(2.2, 4)) {
+      const [x, z] = point(road, s, side * (road.width / 2 + 0.75))
+      if (!nearTower(x, z, 0.3) && !roads.some(other => other !== road && Math.abs((other.axis === 'x' ? z : x) - other.at) < other.width / 2 + 0.4)) plant(x, z, between(0.4, 0.62))
     }
-    // Woods fill whatever land is left, thinning out in clearings.
-    for (let tries = 0; tries < 5000; tries++) {
-      const x = between(-EDGE, EDGE), z = between(back + 1, front - 3)
-      const inCity = Math.abs(x) < halfCity + 1 && z > Math.min(...streets) - 6
-      const onRoad = roads.some(road => {
-        const [along, across] = road.axis === 'x' ? [x, z] : [z, x]
-        return along > road.from - 1 && along < road.to + 1 && Math.abs(across - road.at) < road.width / 2 + 1.3
-      })
-      if (!inCity && !onRoad && Math.sin(x * 0.21) + Math.sin(z * 0.3 + x * 0.1) > -0.35) plant(x, z, between(0.5, 0.95))
+    // Small gardens between the buildings, and woods beyond the last street, thinning out in clearings.
+    for (let tries = 0; tries < 9000; tries++) {
+      const x = between(-EDGE + 1, EDGE - 1), z = between(back + 1, front - 4.5), inCity = Math.abs(x) < halfCity
+      if (nearRoad(x, z, 1.1) || nearTower(x, z, 0.75)) continue
+      if (inCity ? Math.sin(x * 0.9) * Math.cos(z * 0.7 + x * 0.2) > 0.72 : Math.sin(x * 0.21) + Math.sin(z * 0.3 + x * 0.1) > -0.2) plant(x, z, inCity ? between(0.4, 0.6) : between(0.55, 1.05))
     }
     trees.count = grown
 
@@ -309,8 +310,8 @@ export function createTown() {
     // Every car on a road keeps the same speed, so none ever catches another.
     traffic = []
     for (const road of roads) {
-      const from = road.from + 1.5, straight = road.to - road.from - 3, radius = road.width / 4
-      const lap = 2 * (straight + Math.PI * radius), count = Math.floor(lap / road.gap), speed = between(2.4, 3.4)
+      const from = road.from + 1.5, straight = road.to - road.from - 3, radius = road.width / 4.6
+      const lap = 2 * (straight + Math.PI * radius), count = Math.floor(lap / (road.gap * 0.62)), speed = between(1.8, 2.6)
       for (let i = 0; i < count && traffic.length < cars.instanceMatrix.count; i++) {
         traffic.push({ road, from, straight, radius, lap, speed, start: (i + between(0.1, 0.7)) * lap / count, share: random() })
         cars.setColorAt(traffic.length - 1, tint.set(['#f2efe9', '#f2efe9', '#aeb6bb', '#343b42', '#27465f', '#8e2f2a', '#e0a92e'][Math.floor(random() * 7)]))
@@ -334,16 +335,16 @@ export function createTown() {
       const along = from + (returning ? straight - run : run) + Math.sin(turn) * radius
       const across = Math.cos(turn) * radius
       const shown = share < busy ? 1 : 0
-      if (road.axis === 'x') place(cars, i, along, GROUND + 0.07, road.at + across, turn, shown)
-      else place(cars, i, road.at - across, GROUND + 0.07, along, turn - Math.PI / 2, shown)
+      if (road.axis === 'x') place(cars, i, along, GROUND + 0.04, road.at + across, turn, shown)
+      else place(cars, i, road.at - across, GROUND + 0.04, along, turn - Math.PI / 2, shown)
     })
     cars.instanceMatrix.needsUpdate = true
 
     const dark = 1 - mood
-    carLights.material.color.setScalar(lerp(3.2, 1, mood))
-    bulbs.material.color.set('#ffd9a0').multiplyScalar(lerp(6, 1, mood))
+    carLights.material.color.setScalar(lerp(1, 3.6, dark))
+    bulbs.material.color.set('#ffd9a0').multiplyScalar(lerp(1, 6, dark))
     pools.visible = beams.visible = dark > 0.02
-    pools.material.opacity = dark
+    pools.material.opacity = dark * 0.75
     beams.material.opacity = dark * 0.8
 
     fleet.forEach(({ x, z, speed, size, sway }, i) => {
@@ -358,5 +359,5 @@ export function createTown() {
     cabin.material.color.set('#22384a').lerp(tint.set('#ffd08a').multiplyScalar(1.6), dark)
   }
 
-  return { group, arrange, update }
+  return { group, arrange, update, small: [trees, cars, carLights, beams, lamps, bulbs, pools, paint] }
 }
