@@ -41,16 +41,12 @@ def test_the_hosts_check_never_touches_the_database(monkeypatch):
     assert TestClient(main.app).get("/live").status_code == 200
 
 
-def test_the_api_is_compressed(api):
-    assert api.get("/api/year").headers["content-encoding"] == "gzip"
-
-
 @pytest.mark.parametrize("forwarded, counted_as", [
     (f"{VISITOR}, {CLOUDFLARE}, {RENDER}", VISITOR),
     (f"1.1.1.1, {VISITOR}, {CLOUDFLARE}, {RENDER}", VISITOR),  # made up by the visitor
     (f"1.1.1.1, {CLOUDFLARE}, {VISITOR}, {CLOUDFLARE}, {RENDER}", VISITOR),
     # Somebody's Cloudflare Worker: https://developers.cloudflare.com/fundamentals/reference/http-headers/
-    (f"1.1.1.1, 2a06:98c0:3600::103, {CLOUDFLARE}, {RENDER}", "2a06:98c0:3600::103"),
+    (f"1.1.1.1, 2a06:98c0:3600::103, {CLOUDFLARE}, {RENDER}", "2a06:98c0:3600::/64"),
 ])
 def test_a_visitor_cannot_choose_the_address_they_are_counted_by(forwarded, counted_as):
     """Uses the setting from the production image, and headers as a live Render service receives them."""

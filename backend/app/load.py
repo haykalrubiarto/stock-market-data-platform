@@ -140,7 +140,8 @@ def load_alphavantage(conn, key):
     ).fetchall()
     left = DAILY_REQUESTS
     for symbol, shares in stale:
-        # shortcut: the share count is fetched once, refresh it when buybacks start to show in market caps.
+        # shortcut: the share count is fetched once and the prices are not adjusted for splits, so a split looks like a
+        # crash. Handle both before showing real prices to anyone.
         needed = 1 if shares else 2
         if needed > left:
             break

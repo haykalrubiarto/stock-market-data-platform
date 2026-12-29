@@ -1,8 +1,11 @@
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
+from ipaddress import ip_address, ip_network
 from pathlib import Path
+from threading import Event, Thread
 from typing import Annotated
 
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
@@ -16,6 +19,7 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel, Field, SecretStr
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 
+from app import load
 from app.accounts import Limit, hasher, is_password, token_hash
 from app.load import DATABASE_URL, DRIFT, OWN_SWING, market, trading_days, traits
 from app.risk import MIN_DAYS, WINDOW, Loss, Risk, exact, historical, weighted
@@ -50,10 +54,22 @@ pool: ConnectionPool[Connection[DictRow]] = ConnectionPool(
 )
 
 
+def keep_loading(stop: Event) -> None:
+    """The loader runs at every start, but a busy site never sleeps, so look for new trading days here too."""
+    while not stop.wait(6 * 60 * 60):
+        try:
+            load.main()
+        except (Exception, SystemExit):
+            logging.getLogger("uvicorn.error").exception("New prices could not be loaded. Trying again later.")
+
+
 @asynccontextmanager
 async def lifespan(_):
+    stop = Event()
+    Thread(target=keep_loading, args=(stop,), daemon=True).start()
     with pool:
         yield
+    stop.set()
 
 
 app = FastAPI(title="Tickertown API", lifespan=lifespan)
@@ -210,7 +226,13 @@ class User(BaseModel):
 
 
 def address(request: Request) -> str:
-    return request.client.host if request.client else ""
+    """Who to count tries by. A home with IPv6 has 2**64 addresses to pick from, so those count as one."""
+    host = request.client.host if request.client else ""
+    try:
+        ip = ip_address(host)
+    except ValueError:
+        return host
+    return host if ip.version == 4 or ip.ipv4_mapped else str(ip_network(f"{ip}/64", strict=False))
 
 
 Address = Annotated[str, Depends(address)]

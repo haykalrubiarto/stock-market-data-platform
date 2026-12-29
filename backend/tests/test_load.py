@@ -61,6 +61,25 @@ def test_a_removed_ticker_does_not_hold_the_others_back(db, client, monkeypatch)
     assert len(client.get("/api/year").json()["stocks"]) == 50
 
 
+def test_a_site_that_never_restarts_keeps_loading_after_a_failure(monkeypatch, caplog):
+    class Stop:
+        waits = iter([False, False, False, True])
+
+        def wait(self, seconds):
+            return next(self.waits)
+
+    results, runs = iter([OSError("asleep"), SystemExit("wrong address"), None]), []
+
+    def loader():
+        runs.append(result := next(results))
+        if result:
+            raise result
+
+    monkeypatch.setattr(load, "main", loader)
+    main.keep_loading(Stop())
+    assert len(runs) == 3 and caplog.text.count("could not be loaded") == 2
+
+
 def test_two_copies_starting_together_both_succeed(db):
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(lambda _: load.main(), range(2)))

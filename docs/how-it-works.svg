@@ -30,7 +30,7 @@
   <text class="line" x="464" y="248">Rate limits</text>
   <rect class="card" x="440" y="346" width="320" height="156" rx="14"/>
   <text class="name" x="464" y="394">Price loader</text>
-  <text class="line" x="464" y="434">Runs at every start</text>
+  <text class="line" x="464" y="434">At start and every 6 hours</text>
   <text class="line" x="464" y="466">Simulates daily prices</text>
 
   <text class="place" x="920" y="66">Neon</text>

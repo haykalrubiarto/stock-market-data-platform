@@ -183,6 +183,19 @@ def test_guessing_across_many_usernames_is_stopped(browser):
     assert codes == [401] * 20 + [429]
 
 
+@pytest.mark.parametrize("home, codes", [
+    ("2001:db8:1:2::{}", [401] * 5 + [429]),  # one home, a new address each time
+    ("2001:db8:1:{}::1", [401] * 6),  # six homes
+    ("::ffff:9.9.9.{}", [401] * 6),  # six IPv4 addresses, written as IPv6
+])
+def test_a_home_with_ipv6_counts_as_one_visitor(ada, home, codes):
+    found = []
+    for n in range(6):
+        visitor = TestClient(main.app, base_url="https://testserver", client=(home.format(n), 1))
+        found.append(visitor.post("/api/login", json=GOOD | {"password": "wrong"}).status_code)
+    assert found == codes
+
+
 def test_logging_in_correctly_never_uses_up_the_limit(ada, browser):
     assert {browser().post("/api/login", json=GOOD).status_code for _ in range(25)} == {204}
 
