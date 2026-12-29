@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { toDays, clearness, monthsBefore, litShare, layouts, fitDistance } from './stocks.ts'
+import { toDays, clearness, monthsBefore, litShare, layouts, fitDistance, pricesOf, search } from './stocks.ts'
 import type { Layout } from './stocks.ts'
 import { year } from './fake-api.ts'
 import { ROADS } from './town.ts'
@@ -33,6 +33,22 @@ test('each day gets its prices, sizes and changes from the year', () => {
   assert.ok(Math.abs(alpha.change! + 4) < 1e-9)
   // The market is weighted by size, so the larger stock counts for more.
   assert.ok(Math.abs(second.change! - ((alpha.cap + beta.cap) / (93.75 * 20e9 + 51 * 8e9) - 1) * 100) < 1e-9)
+})
+
+test('a chart gets one stock’s price for each day', () => {
+  assert.deepEqual(pricesOf(toDays(year), 'BBB').at(-1), { day: '2026-12-24', close: 50, volume: 5e6 })
+  assert.deepEqual(pricesOf(toDays(year), 'AAA').map(({ close }) => close), year.stocks[0].closes)
+  assert.deepEqual(pricesOf(toDays(year), 'NOPE'), [])
+})
+
+test('search puts the exact ticker first, then tickers that start with it, then names', () => {
+  const stocks = [['WMT', 'Walmart'], ['V', 'Visa'], ['VZ', 'Verizon'], ['NVDA', 'NVIDIA'], ['BRK.B', 'Berkshire Hathaway']]
+    .map(([symbol, name]) => ({ symbol, name, cap: 1, price: 1, change: 0, volume: 1 }))
+  const found = (text: string) => search(stocks, text).map(({ symbol }) => symbol)
+  assert.deepEqual(found('v'), ['V', 'VZ', 'NVDA'])
+  assert.deepEqual(found(' hatha '), ['BRK.B'])
+  assert.deepEqual(found('brk.'), ['BRK.B'])
+  for (const text of ['', '  ', 'zzz', '%']) assert.deepEqual(found(text), [])
 })
 
 test('a range starts on the same date some months earlier', () => {

@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Event, Thread
 from typing import Annotated
 
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -120,17 +120,6 @@ class Year(BaseModel):
     stocks: list[StockYear]  # each has one close and one volume for every day
 
 
-class Price(BaseModel):
-    day: date
-    close: float
-    volume: int
-
-
-class History(Stock):
-    source: str
-    prices: list[Price]
-
-
 @app.get("/live")
 async def live() -> dict[str, str]:
     """For the host's constant checks. Leaves the database alone, so that it can go to sleep."""
@@ -168,34 +157,6 @@ def year(db: Database) -> Year:
     if not rows:
         raise HTTPException(404, "No prices yet.")
     return Year(source=rows[0]["source"], days=rows[0]["days"], stocks=[StockYear(**row) for row in rows])
-
-
-@app.get("/api/stocks")
-def search(db: Database, q: Annotated[str, Query(max_length=100)] = "") -> list[Stock]:
-    """Stocks whose ticker starts with, or whose name contains, the search text. Best match first."""
-    rows = db.execute(
-        """SELECT symbol, name FROM stocks
-           WHERE starts_with(symbol, upper(%(q)s)) OR strpos(lower(name), lower(%(q)s)) > 0
-           ORDER BY symbol <> upper(%(q)s), NOT starts_with(symbol, upper(%(q)s)), name""",
-        {"q": q.strip()},
-    ).fetchall()
-    return [Stock(**row) for row in rows]
-
-
-@app.get("/api/stocks/{symbol}/prices")
-def prices(db: Database, symbol: str) -> History:
-    """One stock's closing prices and volumes for the last year, oldest first."""
-    stock = db.execute("SELECT symbol, name, source FROM stocks WHERE symbol = upper(%s)", (symbol,)).fetchone()
-    if not stock:
-        raise HTTPException(404, "No such stock.")
-    rows = db.execute(
-        """SELECT day, close, volume FROM daily_prices
-           WHERE symbol = %(symbol)s
-             AND day >= (SELECT max(day) FROM daily_prices WHERE symbol = %(symbol)s) - interval '1 year'
-           ORDER BY day""",
-        stock,
-    ).fetchall()
-    return History(**stock, prices=[Price(**row) for row in rows])
 
 
 # ---------- accounts

@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { useApi } from './api.ts'
+import { search } from './stocks.ts'
+import type { Stock } from './stocks.ts'
 
-interface Match { symbol: string; name: string }
-
-export function Search({ onPick }: { onPick: (symbol: string) => void }) {
+export function Search({ stocks, onPick }: { stocks: Stock[]; onPick: (symbol: string) => void }) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const query = text.trim()
-  const { data: matches, error, retry } = useApi<Match[]>(query ? `/api/stocks?q=${encodeURIComponent(query)}` : null)
+  const matches = search(stocks, query)
   const showing = open && query !== ''
 
   function pick(symbol: string) {
@@ -19,7 +18,7 @@ export function Search({ onPick }: { onPick: (symbol: string) => void }) {
   }
 
   function move(step: number) {
-    if (!matches?.length) return
+    if (!matches.length) return
     const next = (active + step + matches.length) % matches.length
     setActive(next)
     document.getElementById(`match-${next}`)?.scrollIntoView({ block: 'nearest' })
@@ -30,7 +29,7 @@ export function Search({ onPick }: { onPick: (symbol: string) => void }) {
     if (!showing || event.nativeEvent.isComposing) return
     if (event.key === 'ArrowDown') move(1)
     else if (event.key === 'ArrowUp') move(-1)
-    else if (event.key === 'Enter' && matches?.length) pick(matches[active].symbol)
+    else if (event.key === 'Enter' && matches.length) pick(matches[active].symbol)
     else if (event.key === 'Escape') {
       setText('')
       event.stopPropagation() // Otherwise the page would also leave the building.
@@ -44,9 +43,9 @@ export function Search({ onPick }: { onPick: (symbol: string) => void }) {
         role="combobox"
         aria-label="Find a stock by ticker or name"
         aria-autocomplete="list"
-        aria-expanded={showing && !!matches?.length}
+        aria-expanded={showing && matches.length > 0}
         aria-controls="matches"
-        aria-activedescendant={showing && matches?.length ? `match-${active}` : undefined}
+        aria-activedescendant={showing && matches.length ? `match-${active}` : undefined}
         placeholder="Ticker or company"
         autoComplete="off"
         spellCheck={false}
@@ -58,15 +57,7 @@ export function Search({ onPick }: { onPick: (symbol: string) => void }) {
       />
       {showing && (
         <div className="results">
-          {!matches && !error && <p role="status">Searching…</p>}
-          {matches?.length === 0 && <p role="status">No stocks match “{query}”.</p>}
-          {error && (
-            <>
-              <p role="alert">Search isn’t answering.</p>
-              <button className="retry" onClick={retry}>Try again</button>
-            </>
-          )}
-          {!!matches?.length && (
+          {matches.length === 0 ? <p role="status">No stocks match “{query}”.</p> : (
             <ul id="matches" role="listbox" aria-label="Matching stocks">
               {matches.map(({ symbol, name }, i) => (
                 // Preventing the press keeps the focus in the box until the click lands.

@@ -3,7 +3,7 @@ import { createChart, createSeriesMarkers } from 'lightweight-charts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { CityLoader } from './CityLoader.tsx'
 import { createCity } from './city.ts'
-import { answer, history as prices, year } from './fake-api.ts'
+import { answer, longYear, year } from './fake-api.ts'
 
 // The test browser can't draw, so only the drawing libraries are replaced.
 const city = { setDay: vi.fn(), visit: vi.fn() }
@@ -41,11 +41,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** Answers normally, except for addresses that start with the given one. */
-const except = (start: string, reply: () => Promise<Response>) =>
-  fetchMock.mockImplementation(url => url.startsWith(start) ? reply() : answer(url))
-const never = () => new Promise<Response>(() => {})
-const down = () => Promise.reject(new TypeError('Failed to fetch'))
+/** Answers with this year instead of the usual four days. */
+const withYear = (other: typeof year) => fetchMock.mockImplementation(async url => url === '/api/year' ? Response.json(other) : answer(url))
 
 async function openAt(path: string) {
   history.replaceState(null, '', path)
@@ -87,29 +84,14 @@ test('search finds stocks by ticker or name, and works from the keyboard', async
   expect(box.value).toBe('')
 })
 
-test('search says when it is loading, and when nothing matches', async () => {
+test('search says when nothing matches', async () => {
   const box = await openAt('/')
-  except('/api/stocks?', never)
-  type(box, 'alpha')
-  expect(screen.getByRole('status').textContent).toBe('Searching…')
+  type(box, 'zzz')
+  expect(screen.getByRole('status').textContent).toBe('No stocks match “zzz”.')
   press('Enter')
   expect(location.pathname).toBe('/')
-
-  fetchMock.mockImplementation(answer)
-  type(box, 'zzz')
-  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('No stocks match “zzz”.'))
   type(box, '   ')
   expect(screen.queryByRole('status')).toBeNull()
-})
-
-test('search shows an error, and can try again', async () => {
-  const box = await openAt('/')
-  except('/api/stocks?', down)
-  type(box, 'alpha')
-  expect((await screen.findByRole('alert')).textContent).toBe('Search isn’t answering.')
-  fetchMock.mockImplementation(answer)
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await screen.findByRole('option', { name: 'AAA Alpha' })
 })
 
 test('Escape clears the search first, and only then leaves the stock', async () => {
@@ -185,6 +167,7 @@ test.each(['/stocks/NOPE', '/stocks/%'])('an unknown ticker says so: %s', async 
 /* ---------- chart ---------- */
 
 test('the chart switches between ranges', async () => {
+  withYear(longYear)
   await openAt('/stocks/AAA')
   const range = (name: string) => screen.findByRole<HTMLInputElement>('radio', { name })
   expect((await range('1 year')).checked).toBe(true)
@@ -201,6 +184,7 @@ test('the chart switches between ranges', async () => {
 })
 
 test('the chart marks the slider’s day in every range that holds it', async () => {
+  withYear(longYear)
   await openAt('/stocks/AAA?day=2026-12-15')
   const marks = () => setMarkers.mock.lastCall![0].map(({ time }: { time: string }) => time)
   const readout = async () => (await screen.findByText(/shares traded/)).textContent
@@ -210,14 +194,14 @@ test('the chart marks the slider’s day in every range that holds it', async ()
     expect(marks()).toEqual(['2026-12-15'])
     expect(setLevel).toHaveBeenLastCalledWith({ price: 398, lineVisible: true, axisLabelVisible: true })
   }
-  fireEvent.change(screen.getByRole('slider', { name: 'Market day' }), { target: { value: '0' } })
+  fireEvent.change(screen.getByRole('slider', { name: 'Market day' }), { target: { value: '347' } })
   expect(marks()).toEqual(['2026-12-14'])
   expect(await readout()).toMatch(/^Dec 14, 2026: closed at \$397\.00/)
   expect(createChart).toHaveBeenCalledTimes(1)
 })
 
 test('a day before the chart’s range is not marked, and says so', async () => {
-  fetchMock.mockImplementation(async url => url === '/api/year' ? Response.json({ ...year, days: ['2026-06-10', ...year.days.slice(1)] }) : answer(url))
+  withYear({ ...year, days: ['2026-06-10', ...year.days.slice(1)] })
   await openAt('/stocks/AAA?day=2026-06-10')
   fireEvent.click(await screen.findByRole('radio', { name: '1 month' }))
   expect(setMarkers).toHaveBeenLastCalledWith([])
@@ -228,6 +212,7 @@ test('a day before the chart’s range is not marked, and says so', async () => 
 })
 
 test('pointing at the chart reads out that day', async () => {
+  withYear(longYear)
   await openAt('/stocks/AAA')
   const readout = async () => (await screen.findByText(/shares traded/)).textContent
   expect(await readout()).toBe('Dec 24, 2026: closed at $407.00, 358.0M shares traded')
@@ -246,26 +231,4 @@ test('the stock view credits TradingView and says the prices are simulated', asy
   expect(link.parentElement!.textContent).toContain('TradingView Lightweight Charts™ Copyright (c) 2025 TradingView, Inc.')
   await charted()
   expect(vi.mocked(createChart).mock.calls[0][1]).toMatchObject({ layout: { attributionLogo: true } })
-})
-
-test('the chart says when it is loading', async () => {
-  except('/api/stocks/', never)
-  await openAt('/stocks/AAA')
-  expect(within(await panel('Alpha (AAA)')).getByRole('status').textContent).toBe('Loading the chart…')
-})
-
-test('the chart shows an error, and can try again', async () => {
-  except('/api/stocks/', down)
-  await openAt('/stocks/AAA')
-  expect((await screen.findByRole('alert')).textContent).toMatch(/^The chart can’t load/)
-  within(await panel('Alpha (AAA)')).getByText('Simulated figures, not real prices.')
-  fetchMock.mockImplementation(answer)
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-  await screen.findByRole('radio', { name: '1 month' })
-})
-
-test('a stock without prices says so', async () => {
-  except('/api/stocks/', async () => Response.json({ ...prices, prices: [] }))
-  await openAt('/stocks/AAA')
-  await screen.findByText('There are no prices for this stock yet.')
 })

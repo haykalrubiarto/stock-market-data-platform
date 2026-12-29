@@ -20,17 +20,11 @@ export interface MarketDay {
   change: number | null
   stocks: Stock[]
 }
-// What /api/stocks/{symbol}/prices returns.
+// One stock on one of those days, for its chart.
 export interface Price {
   day: string
   close: number
   volume: number
-}
-export interface History {
-  symbol: string
-  name: string
-  source: string
-  prices: Price[] // oldest first
 }
 // What /api/risk returns, in dollars.
 export type Level = '95' | '99'
@@ -69,6 +63,19 @@ export function toDays({ source, days, stocks }: Year): MarketDay[] {
       volume: volumes[at],
     })),
   }))
+}
+
+/** One stock's year, oldest day first. Empty for an unknown ticker. */
+export const pricesOf = (days: MarketDay[], symbol: string): Price[] => days.flatMap(({ day, stocks }) =>
+  stocks.filter(stock => stock.symbol === symbol).map(({ price, volume }) => ({ day, close: price, volume })))
+
+/** Stocks whose ticker starts with, or whose name contains, the text. Best match first. */
+export function search(stocks: Stock[], text: string) {
+  const wanted = text.trim().toLowerCase()
+  const rank = ({ symbol }: Stock) => symbol.toLowerCase() === wanted ? 0 : symbol.toLowerCase().startsWith(wanted) ? 1 : 2
+  return wanted === '' ? [] : stocks
+    .filter(stock => rank(stock) < 2 || stock.name.toLowerCase().includes(wanted))
+    .toSorted((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
 }
 
 export interface Plot { x: number; z: number; width: number }

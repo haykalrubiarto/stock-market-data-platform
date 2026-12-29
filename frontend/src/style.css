@@ -144,7 +144,6 @@ footer { position: fixed; inset: auto 0 0; padding: 0 clamp(1rem, 4vw, 3.5rem) 1
 .loss { color: var(--down); }
 #stock { width: min(34rem, 50vw); }
 .chart-area { min-height: 19.5rem; margin-bottom: 1rem; }
-.chart-area > .retry { margin-inline: 0; }
 .chart { height: 13.5rem; }
 .readout { color: var(--soft); font-size: .9375rem; }
 .readout b { color: var(--paper); }

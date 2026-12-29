@@ -17,7 +17,7 @@ export function StockList({ day, open, noCity, titleRef, onClose, onVisit }: Pro
   return (
     <aside id="list" className="panel" aria-labelledby="list-title" hidden={!open}>
       <CloseButton label="Close the list" onClick={onClose} />
-      <h2 id="list-title" tabIndex={-1} ref={titleRef}>All 50 stocks</h2>
+      <h2 id="list-title" tabIndex={-1} ref={titleRef}>All {stocks.length} stocks</h2>
       {source === 'simulated' && <p className="simulated">Simulated figures, not real prices.</p>}
       {noCity && <p id="no-webgl">The 3D city can’t load, so here is everything in it. Reloading the page may help.</p>}
       <StockTable stocks={stocks} onVisit={onVisit} />

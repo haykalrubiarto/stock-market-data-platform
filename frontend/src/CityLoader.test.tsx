@@ -54,7 +54,7 @@ test('builds the city and the list from the API, opened on the latest day', asyn
   const { days } = vi.mocked(createCity).mock.calls[0][1]
   expect(days.map(({ day }) => day)).toEqual(year.days)
 
-  fireEvent.click(screen.getByRole('button', { name: 'All 50 stocks' }))
+  fireEvent.click(screen.getByRole('button', { name: 'All 2 stocks' }))
   expect(screen.getByRole('row', { name: /AAA/ }).textContent).toBe('AAA$100.00+1.50%$2.00T')
 })
 
@@ -63,7 +63,7 @@ test('dragging the slider moves the city, the list and the date', async () => {
   render(<CityLoader />)
   const slider = await ready()
   const { days } = vi.mocked(createCity).mock.calls[0][1]
-  fireEvent.click(screen.getByRole('button', { name: 'All 50 stocks' }))
+  fireEvent.click(screen.getByRole('button', { name: 'All 2 stocks' }))
   fireEvent.change(slider, { target: { value: '1' } })
   expect(city.setDay).toHaveBeenLastCalledWith(days[1])
   expect(slider.getAttribute('aria-valuetext')).toBe('Dec 15, 2026, -3.64%')
@@ -144,8 +144,8 @@ test('labels the prices as simulated on the page, in the list and on a stock', a
   render(<CityLoader />)
   expect((await screen.findByRole('contentinfo')).textContent)
     .toBe('Simulated prices. The companies are real, but none of these figures are. Market close, Dec 24, 2026.')
-  fireEvent.click(screen.getByRole('button', { name: 'All 50 stocks' }))
-  within(screen.getByRole('complementary', { name: 'All 50 stocks' })).getByText(/^Simulated figures/)
+  fireEvent.click(screen.getByRole('button', { name: 'All 2 stocks' }))
+  within(screen.getByRole('complementary', { name: 'All 2 stocks' })).getByText(/^Simulated figures/)
   fireEvent.click(screen.getByRole('button', { name: 'AAA, Alpha' }))
   within(screen.getByRole('complementary', { name: 'Alpha (AAA)' })).getByText(/^Simulated figures/)
 })

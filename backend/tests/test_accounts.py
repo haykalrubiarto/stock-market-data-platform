@@ -107,7 +107,6 @@ def test_another_website_cannot_change_who_is_logged_in(ada, path):
 
 def test_unreadable_text_is_refused(ada, browser):
     assert ada.put("/api/watchlist/%00").status_code == 422
-    assert ada.get("/api/stocks/%00/prices").status_code == 422
     for sent in ('{"username": "a\\u0000", "password": "wrong"}', '{"username": "Ada", "password": "\\ud800"}'):
         answer = browser().post("/api/login", content=sent, headers={"Content-Type": "application/json"})
         assert answer.status_code == 422

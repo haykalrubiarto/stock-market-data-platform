@@ -6,20 +6,18 @@ from conftest import LAST
 from app import load
 
 
-def symbols(response):
-    return [stock["symbol"] for stock in response.json()]
-
-
-def test_the_year_matches_every_stocks_own_history(api):
+def test_the_year_is_what_the_loader_made(api):
     year = api.get("/api/year").json()
     assert year["source"] == "simulated" and year["days"][0] == "2025-12-24" and year["days"][-1] == str(LAST)
     assert year["days"] == sorted(set(year["days"])) and len(year["days"]) > 245
     caps = [stock["closes"][-1] * stock["shares"] for stock in year["stocks"]]
     assert len(caps) == 50 and caps == sorted(caps, reverse=True)
+    made = {symbol: (shares, prices) for symbol, shares, prices in load.simulate(LAST)}
     for stock in year["stocks"]:
-        history = api.get(f"/api/stocks/{stock['symbol']}/prices").json()["prices"]
+        shares, prices = made[stock["symbol"]]
         found = zip(year["days"], stock["closes"], stock["volumes"], strict=True)
-        assert [tuple(price.values()) for price in history] == list(found)
+        assert stock["shares"] == shares and stock["name"] == load.STOCKS[stock["symbol"]]
+        assert [(str(day), close, volume) for day, close, volume in prices[-len(year["days"]):]] == list(found)
 
 
 def test_the_year_is_sent_compressed(api):
@@ -58,19 +56,3 @@ def test_the_year_leaves_out_stocks_without_a_share_count(api):
 def test_many_visitors_at_once_all_get_an_answer(api):
     with ThreadPoolExecutor(60) as visitors:  # more than the server's 40 threads
         assert {*visitors.map(lambda _: api.get("/api/year").status_code, range(60))} == {200}
-
-
-def test_search(api):
-    assert symbols(api.get("/api/stocks", params={"q": "v"}))[0] == "V"
-    assert symbols(api.get("/api/stocks", params={"q": " apple "})) == ["AAPL"]
-    assert symbols(api.get("/api/stocks", params={"q": "brk."})) == ["BRK.B"]
-    assert symbols(api.get("/api/stocks", params={"q": "%"})) == []
-    assert len(symbols(api.get("/api/stocks"))) == 50
-
-
-def test_a_year_of_prices(api):
-    history = api.get("/api/stocks/brk.b/prices").json()
-    days = [price["day"] for price in history["prices"]]
-    assert history["name"] == "Berkshire Hathaway" and len(days) > 245
-    assert days == sorted(set(days)) and days[0] == "2025-12-24" and days[-1] == str(LAST)
-    assert api.get("/api/stocks/NOPE/prices").status_code == 404

@@ -159,9 +159,9 @@ export function App({ days }: { days: MarketDay[] }) {
         </p>
         <Timeline days={days} at={at} onChange={setAt} />
         <div className="tools">
-          <Search onPick={visit} />
+          <Search stocks={day.stocks} onPick={visit} />
           <button className="button" ref={listButton} aria-expanded={open === 'list'} aria-controls="list" onClick={open === 'list' ? () => setOpen(null) : openList}>
-            All 50 stocks
+            All {day.stocks.length} stocks
           </button>
           {account.user !== undefined && (
             <button className="button account" ref={accountButton} aria-expanded={open === 'account'} onClick={open === 'account' ? () => setOpen(null) : openAccount}>
@@ -182,7 +182,7 @@ export function App({ days }: { days: MarketDay[] }) {
       </main>
 
       {symbol !== null && open !== 'account' && (
-        <StockPanel key={symbol} symbol={symbol} day={day} account={account} nameRef={stockName} onClose={() => visit(null)} onLogIn={openAccount} />
+        <StockPanel key={symbol} symbol={symbol} days={days} day={day} account={account} nameRef={stockName} onClose={() => visit(null)} onLogIn={openAccount} />
       )}
       {open === 'account' && (
         <AccountPanel account={account} day={day} titleRef={accountTitle} onClose={closePanel} onVisit={visit} onLoggedIn={onLoggedIn} />
