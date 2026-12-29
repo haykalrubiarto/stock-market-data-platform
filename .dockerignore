@@ -4,6 +4,7 @@
 !backend/uv.lock
 !backend/.python-version
 !frontend/src
+!frontend/public
 !frontend/index.html
 !frontend/package.json
 !frontend/package-lock.json

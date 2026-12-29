@@ -224,3 +224,16 @@ test('the risk follows the day and the level, and counts the losses that passed 
   await press('Watchlist')
   await screen.findByText(/Move the slider to Dec 15, 2026 or later/)
 })
+
+test('the opening page leads straight to a demo portfolio and its risk', async () => {
+  openAt('/')
+  server.refuse = [429, 'Too many tries. Try again in 60 min.']
+  await press('See what a portfolio could lose in a day')
+  expect((await screen.findByRole('alert')).textContent).toBe('Too many tries. Try again in 60 min.')
+  server.refuse = undefined
+  await press('See what a portfolio could lose in a day')
+  const view = await panel('Your watchlist')
+  await within(view).findByText(/1 day in 20/)
+  expect(document.activeElement?.textContent).toBe('Your watchlist')
+  expect(screen.queryByRole('button', { name: /could lose/ })).toBeNull()
+})

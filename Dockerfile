@@ -7,6 +7,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
 COPY frontend/src src
+COPY frontend/public public
 CMD ["npm", "run", "dev", "--", "--host"]
 
 FROM web AS site

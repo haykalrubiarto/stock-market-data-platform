@@ -6,7 +6,7 @@ import { StockList } from './StockList.tsx'
 import { StockPanel } from './StockPanel.tsx'
 import { Timeline } from './Timeline.tsx'
 import { Tip } from './Tip.tsx'
-import { useAccount } from './account.ts'
+import { useAccount, useChange } from './account.ts'
 import type { City, Hit } from './city.ts'
 import { date } from './format.ts'
 import type { MarketDay } from './stocks.ts'
@@ -28,6 +28,7 @@ export function App({ days }: { days: MarketDay[] }) {
   const [symbol, setSymbol] = useState(() => symbolIn(location.pathname))
   const [open, setOpen] = useState<'list' | 'account' | null>(null)
   const account = useAccount()
+  const demo = useChange()
   const [hit, setHit] = useState<Hit | null>(null)
   const [noCity, setNoCity] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -74,6 +75,11 @@ export function App({ days }: { days: MarketDay[] }) {
     flushSync(() => setOpen('account'))
     accountTitle.current?.focus({ preventScroll: true })
   }
+
+  const startDemo = () => demo.run(async () => {
+    await account.act('POST', '/api/demo')
+    openAccount()
+  })
 
   function closePanel() {
     setOpen(null)
@@ -175,6 +181,12 @@ export function App({ days }: { days: MarketDay[] }) {
         <h1 className="sr-only">The market, built to scale</h1>
         {!noCity && (
           <div className="intro">
+            {account.user === null && symbol === null && (
+              <div className="start">
+                <button className="button" onClick={startDemo}>{demo.busy ? 'One moment…' : 'See what a portfolio could lose in a day'}</button>
+                {demo.problem && <p role="alert">{demo.problem}</p>}
+              </div>
+            )}
             <p className="key">Height is market cap. Lit windows are trading volume. The sky is the market’s day.</p>
             <p className="hint">Pick a building to visit it, or drag to look around.</p>
           </div>
@@ -191,7 +203,7 @@ export function App({ days }: { days: MarketDay[] }) {
       {hit && hit.rank !== visiting && <Tip stock={day.stocks[hit.rank]} x={hit.x} y={hit.y} />}
       <footer>
         {day.source === 'simulated' && <><b>Simulated prices.</b> The companies are real, but none of these figures are. </>}
-        Market close, {date(day.day, { year: 'numeric' })}.
+        Market close, {date(day.day, { year: 'numeric' })}. <a href="https://github.com/haykalrubiarto/stock-market-data-platform">GitHub</a>
       </footer>
     </>
   )

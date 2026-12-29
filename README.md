@@ -1,5 +1,7 @@
 # Tickertown
 
+[![CI](https://github.com/haykalrubiarto/stock-market-data-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/haykalrubiarto/stock-market-data-platform/actions/workflows/ci.yml)
+
 A market risk engine that can be marked against the truth, inside a stock market you can explore as a 3D city.
 
 It estimates how much your own watchlist could lose in a day, as Value at Risk (VaR) and Expected Shortfall. The live market is simulated by this project, so the true risk is known, and every estimate is shown next to the right answer. Real markets never allow that.
@@ -15,7 +17,7 @@ It estimates how much your own watchlist could lose in a day, as Value at Risk (
 
 The method, the full results and their limits are in [Is the risk right?](#is-the-risk-right) below.
 
-To try it, open the live site, choose "Log in", then "Try the demo", and change how much of each stock you hold.
+To try it, open the live site, choose "See what a portfolio could lose in a day", and change how much of each stock you hold.
 
 ## Is the risk right?
 
@@ -63,9 +65,9 @@ Log in with a username and password to keep a watchlist, or choose "Try the demo
 
 ## How it works
 
-![The browser talks over HTTPS to one Docker container on Render. In it, FastAPI serves the page and the API, and a price loader runs at every start. Both use a PostgreSQL database on Neon, which holds the prices, accounts and watchlists.](docs/how-it-works.svg)
+![The browser talks over HTTPS to one Docker container on Render. In it, FastAPI serves the page and the API, and a price loader runs at every start and every six hours. Both use a PostgreSQL database on Neon, which holds the prices, accounts and watchlists.](docs/how-it-works.svg)
 
-- `frontend/`: React, TypeScript, Vite and Three.js. The page asks the API for the whole year at once, so moving through the days needs no more requests.
+- `frontend/`: React, TypeScript, Vite and Three.js. The page asks the API for the whole year at once, so moving through the days, opening a chart and searching need no more requests.
 - `backend/`: FastAPI and PostgreSQL. It also holds the loader, which simulates a year of daily prices.
 - `backend/app/risk.py`: the VaR and Expected Shortfall calculations. `backend/backtest.py` tests them.
 - `Dockerfile`: builds the page, then puts it in the same image as the API.
@@ -122,7 +124,7 @@ docker build -t tickertown .
 docker run --rm --network stock-market-data-platform_default -p 127.0.0.1:8080:8000 -e DATABASE_URL=postgresql://tickertown:tickertown@db:5432/tickertown tickertown
 ```
 
-It makes the tables and adds any missing prices each time it starts. Settings come from environment variables:
+It makes the tables and adds any missing prices each time it starts, and looks for new ones every six hours. Settings come from environment variables:
 
 - `DATABASE_URL`: the address of the PostgreSQL database.
 - `PORT`: 8000 unless set.

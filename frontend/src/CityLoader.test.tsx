@@ -68,7 +68,7 @@ test('dragging the slider moves the city, the list and the date', async () => {
   expect(city.setDay).toHaveBeenLastCalledWith(days[1])
   expect(slider.getAttribute('aria-valuetext')).toBe('Dec 15, 2026, -3.64%')
   expect(screen.getByRole('row', { name: /AAA/ }).textContent).toBe('AAA$90.00-4.00%$1.80T')
-  expect(screen.getByRole('contentinfo').textContent).toMatch(/Market close, Dec 15, 2026\.$/)
+  expect(screen.getByRole('contentinfo').textContent).toMatch(/Market close, Dec 15, 2026\./)
 })
 
 test('play goes through the year once, and dragging or pausing stops it', async () => {
@@ -143,7 +143,7 @@ test('labels the prices as simulated on the page, in the list and on a stock', a
   fetchMock.mockImplementation(answer)
   render(<CityLoader />)
   expect((await screen.findByRole('contentinfo')).textContent)
-    .toBe('Simulated prices. The companies are real, but none of these figures are. Market close, Dec 24, 2026.')
+    .toBe('Simulated prices. The companies are real, but none of these figures are. Market close, Dec 24, 2026. GitHub')
   fireEvent.click(screen.getByRole('button', { name: 'All 2 stocks' }))
   within(screen.getByRole('complementary', { name: 'All 2 stocks' })).getByText(/^Simulated figures/)
   fireEvent.click(screen.getByRole('button', { name: 'AAA, Alpha' }))
