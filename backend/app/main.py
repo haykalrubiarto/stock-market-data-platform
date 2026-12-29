@@ -386,7 +386,10 @@ class RiskYear(BaseModel):
     days: list[RiskDay]
 
 
-def turn():
+async def turn(request: Request):
+    # The page gives up after 10 seconds and when an amount changes. Working those out anyway would hold up the others.
+    if await request.is_disconnected():
+        raise HTTPException(503, "Nobody is waiting for this answer.")
     yield
 
 

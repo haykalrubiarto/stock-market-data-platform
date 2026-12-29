@@ -6,6 +6,7 @@ from threading import Event
 
 import pytest
 from conftest import LAST
+from fastapi.testclient import TestClient
 from test_accounts import ada, browser, sql  # noqa: F401  the same visitors
 
 from app import load, main, risk
@@ -109,6 +110,22 @@ def test_risks_take_turns_and_leave_the_rest_of_the_site_free(ada, api, monkeypa
         assert api.get("/api/year").status_code == 200 and not any(risk.done() for risk in risks)
         finish.set()
     assert {risk.result().status_code for risk in risks} == {200} and most == [1] * 8
+
+
+def test_a_risk_nobody_waits_for_is_not_worked_out(ada, monkeypatch):  # noqa: F811
+    ada.put("/api/watchlist/AAPL")
+    worked_out = []
+    monkeypatch.setattr(main, "market", lambda count: worked_out.append(count) or load.market(count))
+
+    async def hung_up(scope, receive, send):
+        async def gone():
+            return {"type": "http.disconnect"}
+        await main.app(scope, gone, send)
+
+    mine = {"Cookie": f"session={ada.cookies['session']}"}
+    assert TestClient(hung_up, base_url="https://testserver").get("/api/risk", headers=mine).status_code == 503
+    assert not worked_out
+    assert ada.get("/api/risk").status_code == 200 and len(worked_out) == 1
 
 
 def test_each_day_uses_only_the_past(ada, sql):  # noqa: F811
