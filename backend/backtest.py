@@ -92,6 +92,7 @@ def real(task):
 
 
 def report_real(pool):
+    """Prints the results, and returns each method's breaches of the 95% VaR by year."""
     days = real_days()[0][WINDOW:]
     print(f"\nReal prices: {len(days)} days, {days[0]} to {days[-1]}, $2,000 each in {', '.join(STOCKS)}\n")
     print("| Method | VaR | Breaches | Expected | Kupiec p | Christoffersen p | Loss on breach days / ES | Most in a year |")
@@ -109,13 +110,13 @@ def report_real(pool):
               f"| {christoffersen(breaches):.3f} | {ratio:.2f} | {years[bad]} ({bad}) |")
         if tail == "95%":
             counts[method] = {year: count for year, count in years.items() if year > days[0].year}  # 2005 has one day
-    CHART.write_text(chart(counts))
+    return counts
 
 
 def chart(counts):
     """Breaches of the 95% VaR in each year, one line per method, as an SVG picture."""
     first, last = min(counts["weighted"]), max(counts["weighted"])
-    right = 252 * TAILS["95%"]  # trading days in a calendar year
+    expected = 252 * TAILS["95%"]  # trading days in a calendar year
     top = max(max(years.values()) for years in counts.values())
 
     def x(year):
@@ -128,13 +129,13 @@ def chart(counts):
         f'<text class="small" x="64" y="{y(count) + 7:.0f}" text-anchor="end">{count}</text>'
         f'<path class="grid" d="M80 {y(count):.0f}H980"/>' for count in range(0, top + 1, 10)
     ] + [f'<text class="small" x="{x(year):.0f}" y="496" text-anchor="middle">{year}</text>' for year in range(first, last + 1, 4)]
-    parts.append(f'<path class="right" d="M80 {y(right):.0f}H980"/>')
+    parts.append(f'<path class="expected" d="M80 {y(expected):.0f}H980"/>')
     for at, (method, years) in enumerate(counts.items()):
         points = " ".join(f"{x(year):.0f},{y(count):.0f}" for year, count in years.items())
         parts.append(f'<polyline class="{method}" points="{points}"/>')
         parts.append(f'<path class="{method}" d="M{40 + at * 300} 92h32"/>')
         parts.append(f'<text x="{84 + at * 300}" y="99">{method.capitalize()}: {min(years.values())} to {max(years.values())} a year</text>')
-    parts.append(f'<path class="right" d="M640 92h32"/><text x="684" y="99">Right number: about {right:.0f}</text>')
+    parts.append(f'<path class="expected" d="M640 92h32"/><text x="684" y="99">Right number: about {expected:.0f}</text>')
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 520" role="img" aria-labelledby="title" \
 font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
 <title id="title">Breaches of the 95% VaR in each year from {first} to {last}, by method</title>
@@ -142,7 +143,7 @@ font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, A
 text {{ font-size: 20px; fill: #fff8ef }} .small {{ font-size: 18px; fill: #d5e0e6 }} .grid {{ stroke: #24405a }}
 polyline, path {{ fill: none; stroke-width: 3; stroke-linejoin: round }} .grid {{ stroke-width: 1 }}
 .historical {{ stroke: #4a98d8 }} .weighted {{ stroke: #d08438 }}
-.right {{ stroke: #fff8ef; stroke-width: 2; stroke-dasharray: 6 6 }}
+.expected {{ stroke: #fff8ef; stroke-width: 2; stroke-dasharray: 6 6 }}
 </style>
 <rect width="1020" height="520" rx="20" fill="#0d2236"/>
 <text x="40" y="50" style="font-size: 26px; font-weight: 700">Days a year that lost more than the 95% VaR</text>
@@ -198,5 +199,5 @@ def report_simulated(pool):
 
 if __name__ == "__main__":
     with ProcessPoolExecutor() as pool:
-        report_real(pool)
+        CHART.write_text(chart(report_real(pool)))
         report_simulated(pool)
