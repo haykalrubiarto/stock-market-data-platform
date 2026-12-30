@@ -4,7 +4,7 @@
 
 A market risk engine that can be marked against the truth, inside a stock market you can explore as a 3D city.
 
-It estimates how much your own watchlist could lose in a day, as Value at Risk (VaR) and Expected Shortfall. The live market is simulated by this project, so the true risk is known, and every estimate is shown next to the right answer. Real markets never allow that.
+It estimates how much your own watchlist could lose in a day, as Value at Risk (VaR) and Expected Shortfall. The live market is simulated by this project, so the true risk is known and every estimate is shown next to the right answer, which real prices can't offer.
 
 **See it live: https://tickertown-c527.onrender.com** (after a quiet spell, the first visit takes about a minute to wake it up)
 
@@ -13,7 +13,7 @@ It estimates how much your own watchlist could lose in a day, as Value at Risk (
 **What it found:**
 
 - **A perfect VaR model fails the Basel backtest about one year in ten,** and a model that is 20% too low passes about one year in eight. That comes from 1,000 simulated years where the true risk is known.
-- **On 21 years of real prices, reacting to volatility matters.** Volatility-weighted simulation passed all four Kupiec and Christoffersen tests. Plain historical simulation failed all four.
+- **On 21 years of real prices, reacting to volatility matters.** A loss should pass the 95% VaR about 13 times a year. With plain historical simulation that ranged from 1 to 32 times, and with volatility-weighted simulation from 8 to 18. The weighted method passed all four Kupiec and Christoffersen tests, and the plain one failed all four.
 
 The method, the full results and their limits are in [Is the risk right?](#is-the-risk-right) below.
 
@@ -21,7 +21,7 @@ To try it, open the live site, choose "See what a portfolio could lose in a day"
 
 ## Is the risk right?
 
-Say how much of each stock you hold, and the watchlist shows how much it could lose in one day: Value at Risk (the loss that should be passed on only 5% or 1% of days) and Expected Shortfall (the average loss on those days). It uses two methods. *Historical simulation* assumes tomorrow is like any day of the past year. *Weighted* resizes those days to how rough the market is now (Hull and White, 1998).
+Say how much of each stock you hold, and the watchlist shows how much it could lose in one day: Value at Risk (the loss that should be passed on only 5% or 1% of days) and Expected Shortfall (the average loss on those days). It uses two methods. *Historical simulation* assumes tomorrow is like any day of the past year. *Weighted* resizes those days to how rough the market is now (Hull and White, 1998), measured with the RiskMetrics daily decay of 0.94. Both look back over 250 trading days.
 
 **In simulated markets, the true risk is known.** This project wrote the market, so it can calculate the right answer and mark each estimate against it. In 1,000 simulated years of 250 days:
 
@@ -32,7 +32,7 @@ Say how much of each stock you hold, and the watchlist shows how much it could l
 | The exact answer | 0% | 2.47 | 89.9% |
 | The exact answer, less 20% | 20% | 7.67 | 12.5% |
 
-The Basel rules raise no concern at up to four breaches in 250 days. So **a perfect model fails that test about one year in ten**, and a model that is 20% too low passes about one year in eight. One year of breaches says less about a model than it seems to.
+The Basel rules raise no concern at up to four breaches in 250 days. So **a perfect model fails that test about one year in ten**, and a model that is 20% too low passes about one year in eight. The binomial formula agrees on the first: with a 1% chance of a breach each day, 89.2% of years have four or fewer. One year of breaches is too little to judge a model by.
 
 **On real prices, only the weighted method holds up.** Over 5,279 trading days from December 2005 to December 2026, with $2,000 in each of the demo's five stocks:
 
@@ -43,11 +43,24 @@ The Basel rules raise no concern at up to four breaches in 250 days. So **a perf
 | Historical simulation | 99% | 76 | 53 | 0.003 | 0.029 |
 | Weighted | 99% | 66 | 53 | 0.079 | 0.267 |
 
-A p-value below 0.05 means the result is unlikely to be luck. Historical simulation fails every test: it is breached too often, and its breaches come in clusters.
+A p-value below 0.05 means the result is unlikely to be luck. Historical simulation fails every test: it is breached too often, and its breaches come in clusters. It adjusts so slowly that it is far too low in some years and far too high in others:
 
-Limits: this is one portfolio of five companies that did well enough to be picked today. The real prices come from Yahoo Finance, which revises them slightly over time. The simulated market has no sudden crashes beyond its own rules, so real errors can be larger.
+![Days in each year from 2006 to 2026 that lost more than the 95% VaR. Historical simulation swings between 1 and 32 around the right number of about 13, with peaks in 2008, 2011, 2018 and 2022. Weighted stays between 8 and 18.](docs/breaches.svg)
 
-To run it again, from `backend/`: `uv run python backtest.py`. It takes about a minute.
+**The Expected Shortfall was a little low.** On the days that passed the VaR, this is how much larger the losses were than the shortfall predicted. It is a comparison, not a formal test.
+
+| Method | 95% | 99% |
+|---|---|---|
+| Historical simulation | 4% | 9% |
+| Weighted | 1% | 4% |
+
+Limits: this is one portfolio of five companies that did well enough to be picked today, set back to $2,000 in each every day, with no trading costs. The real prices come from Yahoo Finance, which revises them slightly over time. The simulated market has no sudden crashes beyond its own rules, so real errors can be larger.
+
+To run it again, install [uv](https://docs.astral.sh/uv/) and run this from `backend/`. It takes about a minute, needs no database, and redraws the chart above.
+
+```bash
+uv run python backtest.py
+```
 
 ## The city
 
@@ -75,6 +88,8 @@ Log in with a username and password to keep a watchlist, or choose "Try the demo
 GitHub Actions checks the types and code style and runs all the tests on every push. The backend tests use a real PostgreSQL database, and a browser test visits the same image that goes live.
 
 ## Run everything in Docker
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose.
 
 ```bash
 docker compose up --build
