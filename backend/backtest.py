@@ -2,7 +2,8 @@
 
     uv run python backtest.py
 
-The first run downloads prices from Yahoo Finance into backend/prices/, which stays out of the repository.
+The first run downloads prices from Yahoo Finance into backend/prices/, which stays out of the repository. Every run also
+redraws the README's chart, docs/breaches.svg.
 """
 import json
 import math
@@ -23,6 +24,7 @@ METHODS = {"historical": historical, "weighted": weighted}
 TAILS = {"95%": 0.05, "99%": 0.01}
 MARKETS = 1000
 TOO_LOW = 0.8  # a deliberately wrong model: the true VaR, less 20%
+CHART = Path(__file__).parents[1] / "docs" / "breaches.svg"
 GREEN = 4  # the Basel rules raise no concern at up to this many breaches of a 99% VaR in 250 days
 
 
@@ -95,6 +97,7 @@ def report_real(pool):
     print("| Method | VaR | Breaches | Expected | Kupiec p | Christoffersen p | Loss on breach days / ES | Most in a year |")
     print("|---|---|---|---|---|---|---|---|")
     tasks = [(method, tail) for tail in TAILS for method in METHODS]
+    counts = {}
     for (method, tail), found in zip(tasks, pool.map(real, tasks)):
         breaches = [loss > var for loss, var, _ in found]
         years = {}
@@ -104,6 +107,48 @@ def report_real(pool):
         ratio = sum(loss for loss, var, _ in found if loss > var) / sum(es for loss, var, es in found if loss > var)
         print(f"| {method} | {tail} | {sum(breaches)} | {len(days) * TAILS[tail]:.0f} | {kupiec(breaches, TAILS[tail]):.3f} "
               f"| {christoffersen(breaches):.3f} | {ratio:.2f} | {years[bad]} ({bad}) |")
+        if tail == "95%":
+            counts[method] = {year: count for year, count in years.items() if year > days[0].year}  # 2005 has one day
+    CHART.write_text(chart(counts))
+
+
+def chart(counts):
+    """Breaches of the 95% VaR in each year, one line per method, as an SVG picture."""
+    first, last = min(counts["weighted"]), max(counts["weighted"])
+    right = 252 * TAILS["95%"]  # trading days in a calendar year
+    top = max(max(years.values()) for years in counts.values())
+
+    def x(year):
+        return 80 + (year - first) / (last - first) * 900
+
+    def y(count):
+        return 460 - count / top * 330
+
+    parts = [
+        f'<text class="small" x="64" y="{y(count) + 7:.0f}" text-anchor="end">{count}</text>'
+        f'<path class="grid" d="M80 {y(count):.0f}H980"/>' for count in range(0, top + 1, 10)
+    ] + [f'<text class="small" x="{x(year):.0f}" y="496" text-anchor="middle">{year}</text>' for year in range(first, last + 1, 4)]
+    parts.append(f'<path class="right" d="M80 {y(right):.0f}H980"/>')
+    for at, (method, years) in enumerate(counts.items()):
+        points = " ".join(f"{x(year):.0f},{y(count):.0f}" for year, count in years.items())
+        parts.append(f'<polyline class="{method}" points="{points}"/>')
+        parts.append(f'<path class="{method}" d="M{40 + at * 300} 92h32"/>')
+        parts.append(f'<text x="{84 + at * 300}" y="99">{method.capitalize()}: {min(years.values())} to {max(years.values())} a year</text>')
+    parts.append(f'<path class="right" d="M640 92h32"/><text x="684" y="99">Right number: about {right:.0f}</text>')
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 520" role="img" aria-labelledby="title" \
+font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<title id="title">Breaches of the 95% VaR in each year from {first} to {last}, by method</title>
+<style>
+text {{ font-size: 20px; fill: #fff8ef }} .small {{ font-size: 18px; fill: #d5e0e6 }} .grid {{ stroke: #24405a }}
+polyline, path {{ fill: none; stroke-width: 3; stroke-linejoin: round }} .grid {{ stroke-width: 1 }}
+.historical {{ stroke: #4a98d8 }} .weighted {{ stroke: #d08438 }}
+.right {{ stroke: #fff8ef; stroke-width: 2; stroke-dasharray: 6 6 }}
+</style>
+<rect width="1020" height="520" rx="20" fill="#0d2236"/>
+<text x="40" y="50" style="font-size: 26px; font-weight: 700">Days a year that lost more than the 95% VaR</text>
+{chr(10).join(parts)}
+</svg>
+"""
 
 
 # ---------- simulated markets

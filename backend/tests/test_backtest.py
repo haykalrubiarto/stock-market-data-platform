@@ -1,3 +1,5 @@
+from xml.etree import ElementTree
+
 import pytest
 
 import backtest
@@ -19,3 +21,12 @@ def test_a_simulated_year_repeats_and_its_answer_key_is_right():
     years = [backtest.simulated(seed)[2] for seed in range(40)]
     # 10,000 days: about 100 breaches of the true 99% VaR, give or take four standard deviations.
     assert sum(year["exact"] for year in years) == pytest.approx(100, abs=40)
+
+
+def test_the_chart_is_a_valid_picture_with_every_year_and_the_right_ranges():
+    drawn = backtest.chart({"historical": {2006: 16, 2007: 20, 2008: 31}, "weighted": {2006: 16, 2007: 13, 2008: 12}})
+    picture = ElementTree.fromstring(drawn)
+    lines = picture.findall("{http://www.w3.org/2000/svg}polyline")
+    assert [len(line.attrib["points"].split()) for line in lines] == [3, 3]
+    words = "".join(picture.itertext())
+    assert "Historical: 16 to 31 a year" in words and "Weighted: 12 to 16 a year" in words and "about 13" in words
