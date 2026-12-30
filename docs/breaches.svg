@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 520" role="img" aria-labelledby="title" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+<title id="title">Breaches of the 95% VaR in each year from 2006 to 2026, by method</title>
+<style>
+text { font-size: 20px; fill: #fff8ef } .small { font-size: 18px; fill: #d5e0e6 } .grid { stroke: #24405a }
+polyline, path { fill: none; stroke-width: 3; stroke-linejoin: round } .grid { stroke-width: 1 }
+.historical { stroke: #4a98d8 } .weighted { stroke: #d08438 }
+.right { stroke: #fff8ef; stroke-width: 2; stroke-dasharray: 6 6 }
+</style>
+<rect width="1020" height="520" rx="20" fill="#0d2236"/>
+<text x="40" y="50" style="font-size: 26px; font-weight: 700">Days a year that lost more than the 95% VaR</text>
+<text class="small" x="64" y="467" text-anchor="end">0</text><path class="grid" d="M80 460H980"/>
+<text class="small" x="64" y="364" text-anchor="end">10</text><path class="grid" d="M80 357H980"/>
+<text class="small" x="64" y="261" text-anchor="end">20</text><path class="grid" d="M80 254H980"/>
+<text class="small" x="64" y="158" text-anchor="end">30</text><path class="grid" d="M80 151H980"/>
+<text class="small" x="80" y="496" text-anchor="middle">2006</text>
+<text class="small" x="260" y="496" text-anchor="middle">2010</text>
+<text class="small" x="440" y="496" text-anchor="middle">2014</text>
+<text class="small" x="620" y="496" text-anchor="middle">2018</text>
+<text class="small" x="800" y="496" text-anchor="middle">2022</text>
+<text class="small" x="980" y="496" text-anchor="middle">2026</text>
+<path class="right" d="M80 330H980"/>
+<polyline class="historical" points="80,295 125,254 170,140 215,439 260,347 305,182 350,408 395,408 440,295 485,316 530,347 575,326 620,212 665,398 710,243 755,408 800,130 845,450 890,316 935,326 980,285"/>
+<path class="historical" d="M40 92h32"/>
+<text x="84" y="99">Historical: 1 to 32 a year</text>
+<polyline class="weighted" points="80,295 125,326 170,326 215,357 260,347 305,347 350,285 395,378 440,274 485,347 530,336 575,326 620,295 665,378 710,305 755,326 800,326 845,336 890,316 935,326 980,305"/>
+<path class="weighted" d="M340 92h32"/>
+<text x="384" y="99">Weighted: 8 to 18 a year</text>
+<path class="right" d="M640 92h32"/><text x="684" y="99">Right number: about 13</text>
+</svg>
