@@ -178,3 +178,7 @@ The backend tests create their own `tickertown_test` database and never touch th
 ## Credits
 
 The price charts use TradingView Lightweight Charts™, Copyright (c) 2025 TradingView, Inc. https://www.tradingview.com/
+
+## License
+
+The code is under the [MIT license](LICENSE).
